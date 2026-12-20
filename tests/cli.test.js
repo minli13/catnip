@@ -4,6 +4,8 @@ import test from 'node:test';
 import { createProgram } from '../lib/cli.js';
 import { validateGroupBy } from '../commands/hunt.js';
 import { validateExportFormat } from '../commands/rescue.js';
+import { createTheme } from '../lib/ui/theme.js';
+import { DEFAULT_SETTINGS } from '../lib/settings.js';
 
 test('CLI program registers the Phase 1 commands and help text', () => {
     const program = createProgram();
@@ -37,12 +39,133 @@ test('CLI cancellation sets the documented exit status', async () => {
     try {
         const program = createProgram({
             interactive: () => true,
+            settingsReader: () => DEFAULT_SETTINGS,
             welcomeMenu: async () => 'cancelled',
         });
         await program.parseAsync(['node', 'catnip']);
         assert.equal(process.exitCode, 130);
     } finally {
         process.exitCode = previousExitCode;
+    }
+});
+
+test('CLI applies saved display preferences before rendering the welcome menu', async () => {
+    const envKeys = ['CATNIP_COLOR', 'CATNIP_ANIMATION', 'CATNIP_PLAIN', 'NO_COLOR', 'FORCE_COLOR'];
+    const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    try {
+        for (const key of envKeys) delete process.env[key];
+        process.env.FORCE_COLOR = '1';
+        let display;
+        const program = createProgram({
+            interactive: () => true,
+            settingsReader: () => ({ ...DEFAULT_SETTINGS, color: 'never', animation: 'never' }),
+            welcomeMenu: async ({ options }) => {
+                display = {
+                    color: createTheme({ ...options, isTTY: true }).color,
+                    animation: process.env.CATNIP_ANIMATION,
+                    noColor: process.env.NO_COLOR,
+                    forceColor: process.env.FORCE_COLOR,
+                };
+                return 'hunt';
+            },
+        });
+
+        await program.parseAsync(['node', 'catnip']);
+        assert.deepEqual(display, { color: false, animation: 'never', noColor: '1', forceColor: undefined });
+    } finally {
+        for (const key of envKeys) {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+        }
+    }
+});
+
+test('CLI --no-color overrides a saved always-color preference', async () => {
+    const envKeys = ['CATNIP_COLOR', 'CATNIP_ANIMATION', 'CATNIP_PLAIN', 'NO_COLOR', 'FORCE_COLOR'];
+    const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    try {
+        for (const key of envKeys) delete process.env[key];
+        process.env.FORCE_COLOR = '1';
+        let color;
+        let forceColor;
+        const program = createProgram({
+            interactive: () => true,
+            settingsReader: () => ({ ...DEFAULT_SETTINGS, color: 'always' }),
+            welcomeMenu: async ({ options }) => {
+                color = createTheme({ ...options, isTTY: true }).color;
+                forceColor = process.env.FORCE_COLOR;
+                return 'hunt';
+            },
+        });
+
+        await program.parseAsync(['node', 'catnip', '--no-color']);
+        assert.equal(color, false);
+        assert.equal(forceColor, undefined);
+    } finally {
+        for (const key of envKeys) {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+        }
+    }
+});
+
+test('CLI applies a saved always-color preference to the welcome menu', async () => {
+    const envKeys = ['CATNIP_COLOR', 'CATNIP_ANIMATION', 'CATNIP_PLAIN', 'NO_COLOR', 'FORCE_COLOR'];
+    const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    try {
+        for (const key of envKeys) delete process.env[key];
+        process.env.FORCE_COLOR = '1';
+        let display;
+        const program = createProgram({
+            interactive: () => true,
+            settingsReader: () => ({ ...DEFAULT_SETTINGS, color: 'always' }),
+            welcomeMenu: async ({ options }) => {
+                display = {
+                    color: createTheme({ ...options, isTTY: false }).color,
+                    forceColor: process.env.FORCE_COLOR,
+                };
+                return 'hunt';
+            },
+        });
+
+        await program.parseAsync(['node', 'catnip']);
+        assert.deepEqual(display, { color: true, forceColor: '1' });
+    } finally {
+        for (const key of envKeys) {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+        }
+    }
+});
+
+test('CLI --plain disables saved styling and animation', async () => {
+    const envKeys = ['CATNIP_COLOR', 'CATNIP_ANIMATION', 'CATNIP_PLAIN', 'NO_COLOR', 'FORCE_COLOR'];
+    const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    try {
+        for (const key of envKeys) delete process.env[key];
+        let display;
+        const program = createProgram({
+            interactive: () => true,
+            settingsReader: () => assert.fail('Plain mode should not read display settings.'),
+            welcomeMenu: async ({ options }) => {
+                display = {
+                    plain: options.plain,
+                    color: createTheme({ ...options, isTTY: true }).color,
+                    animation: process.env.CATNIP_ANIMATION,
+                    noColor: process.env.NO_COLOR,
+                    forceColor: process.env.FORCE_COLOR,
+                };
+                return 'noninteractive';
+            },
+        });
+
+        await program.parseAsync(['node', 'catnip', '--plain']);
+        assert.deepEqual(display, { plain: true, color: false, animation: 'never', noColor: '1', forceColor: undefined });
+    } finally {
+        for (const key of envKeys) {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+        }
     }
 });
 

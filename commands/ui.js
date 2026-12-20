@@ -27,14 +27,23 @@ export function createUiServices() {
     };
 }
 
-export async function uiAction() {
-    if (!isInteractiveTerminal()) {
-        console.log('Catnip UI requires an interactive terminal. Use `catnip den`, `catnip rescue`, or `catnip --help`.');
+export async function uiAction({
+    services = createUiServices(),
+    interactive = isInteractiveTerminal(),
+    renderApp = render,
+    output = console,
+} = {}) {
+    if (!interactive || process.env.CATNIP_PLAIN === '1') {
+        output.log('Catnip UI requires an interactive terminal. Use `catnip den`, `catnip rescue`, or `catnip --help`.');
         return 'noninteractive';
     }
 
-    const services = createUiServices();
-    const instance = render(React.createElement(TuiApp, { services }));
+    const settings = await services.readSettings();
+    if (!settings) throw new Error('Catnip settings are invalid. Fix the settings before launching the UI.');
+    const instance = renderApp(React.createElement(TuiApp, {
+        services,
+        options: { color: settings.color },
+    }));
     await instance.waitUntilExit();
     return 'complete';
 }
