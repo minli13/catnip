@@ -1,0 +1,28 @@
+# Testing strategy
+
+Use Node.js's built-in test runner (`node:test`) and strict assertions (`node:assert/strict`) with temporary directories and deterministic injected clocks. Tests must not scan real home folders or rely on network access.
+
+## Current repository baseline
+
+The repository runs its deterministic baseline through `npm test`. The test harness covers discovery, nested non-Git activity detection, Git-result handling, configuration recovery, CLI registration, TODO/FIXME/HACK scanning with dependency-directory exclusions, interactive stray prompt outcomes through injected prompt doubles, symlink exclusion, and read-only scan behavior. Vitest remains optional future work and is not required for Phase 1.
+
+The current sandbox does not allow child processes to spawn from inside the Node test process, so Git fixture tests use deterministic Git-runner doubles. Production Git subprocess behavior is separately smoke-tested through the CLI.
+
+## Design-system verification
+
+Terminal-facing tests and manual checks must use [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the oracle. Cover `NO_COLOR`, `--no-color` and `--plain`; verify that state is not conveyed by color alone; exercise narrow terminal-cell widths with wide Unicode/graphemes, path wrapping/truncation and ASCII fallbacks; verify CR/tab control normalization and semantic Ink theme roles; confirm JSON/redirected output contains no styling, animation or cursor control; and verify mascot/progress cleanup on success, error and cancellation.
+
+| Area | Required cases |
+|---|---|
+| Discovery | marker/no marker, nested roots, empty/missing path, permissions, symlink loop, exclusions |
+| Activity | threshold boundaries, future/unknown dates, non-Git mtime, no commits, dirty tree, Git unavailable |
+| Hunt | nested files, multiple markers, CRLF, binary/oversize, custom markers, Markdown checkboxes |
+| Rescue | missing README, malformed manifest, no Git, partial scan, evidence-based recommendations |
+| Registry | duplicate paths, ambiguous names, missing project, persistence, corrupt JSON, concurrent writes |
+| CLI | help, unknown flags, exit codes, JSON purity, no-color, non-TTY, cancellation, and `stray` directory resolution priority |
+| TUI | wide two-pane and narrow single-screen layouts, context-specific keyboard guidance, selection/back navigation, stale requests, empty/error states, terminal restoration; rescue uses structured results, renders its next-step guidance in Ink, and emits no CLI report text to stdout |
+| Security | symlink escape, secret exclusions, shell metacharacters, ANSI injection, export overwrite |
+
+Fixtures: active Git repo, dormant Git repo, non-Git project, dirty repo, empty directory, inaccessible path (mock where platform requires), mixed marker files. Use fixed dates; create Git fixtures with local test identity. Run CI on Windows, macOS and Linux with supported Node versions. Verify npm pack contents and install tarball in clean temp environment. Manual demo: stray -> hunt -> rescue -> adopt -> scratch -> den -> pounce. Test offline. Release requires all required tests passing and no known high-impact bugs.
+
+`stray` tests verify explicit paths override saved configuration, valid saved directories are used when no path is supplied, interactive selection is attempted only when needed, cancellation leaves configuration unchanged, selected roots persist, and non-interactive resolution failures do not wait for input. Traversal tests also verify symlink exclusion and unchanged scanned files.

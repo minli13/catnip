@@ -1,0 +1,62 @@
+import { confirm } from '@clack/prompts';
+import { isInteractiveTerminal } from '../lib/ui/terminal.js';
+import { createReport, renderJson } from '../lib/reports.js';
+import { forgetProject, listProjects, resolveProject, updateProject } from '../lib/registry.js';
+import { sanitizeText } from '../lib/output.js';
+
+export function denAction(options = {}) {
+    try {
+        const projects = listProjects({
+            status: options.status,
+            tag: options.tag,
+            favorite: options.favorite,
+            priority: options.priority,
+        }, options.registryPath);
+        if (options.json) console.log(renderJson(createReport('den', { projects }, [], false)));
+        else if (projects.length === 0) console.log('No adopted projects found.');
+        else projects.forEach((project) => console.log(`${sanitizeText(project.id)} ${sanitizeText(project.name)} [${project.lifecycle}] ${project.favorite ? '★' : ''}`.trim()));
+        return projects;
+    } catch (error) {
+        console.error(sanitizeText(error.message));
+        process.exitCode = 1;
+        return [];
+    }
+}
+
+export function denEditAction(identifier, options = {}) {
+    try {
+        const changes = {};
+        if (options.name) changes.name = options.name;
+        if (options.lifecycle) changes.lifecycle = options.lifecycle;
+        if (options.priority) changes.priority = options.priority;
+        if (options.tag) changes.tags = Array.isArray(options.tag) ? options.tag : [options.tag];
+        if (options.favorite) changes.favorite = true;
+        if (options.unfavorite) changes.favorite = false;
+        if (Object.keys(changes).length === 0) throw new Error('Provide metadata flags to edit a project.');
+        const project = updateProject(identifier, changes, options.registryPath);
+        console.log(`Updated ${sanitizeText(project.name)}.`);
+        return project;
+    } catch (error) {
+        console.error(sanitizeText(error.message));
+        process.exitCode = 2;
+        return null;
+    }
+}
+
+export async function denForgetAction(identifier, options = {}, prompts = { confirm }) {
+    try {
+        if (!options.yes && !isInteractiveTerminal()) throw new Error('Forgetting a project requires --yes in non-interactive mode.');
+        if (!options.yes && !(await prompts.confirm({ message: 'Forget this project metadata?' }))) return null;
+        const project = forgetProject(identifier, options.registryPath);
+        console.log(`Forgot ${sanitizeText(project.name)}. Source files were not changed.`);
+        return project;
+    } catch (error) {
+        console.error(sanitizeText(error.message));
+        process.exitCode = 2;
+        return null;
+    }
+}
+
+export function resolveDenProject(identifier, registryPath) {
+    return resolveProject(identifier, registryPath);
+}

@@ -1,1 +1,11 @@
-node_modules
+node_modules/
+
+# Internal planning and agent notes
+prompts/
+CHANGELOG.md
+docs/archive/
+docs/reviews/
+docs/product/ROADMAP.md
+docs/product/PROGRESS.md
+docs/product/ISSUES.md
+docs/reference/DECISIONS.md

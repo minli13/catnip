@@ -1,0 +1,79 @@
+# Terminal interface
+
+All TUI and prompt design uses [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the source of truth for tokens, mascot states, accessibility, color capability detection, plain mode, width handling and lifecycle cleanup.
+
+Phase 2: @clack/prompts welcome menu with Find strays, Hunt tasks, Rescue project, My den, Settings (unavailable features hidden until implemented). Arrow keys, Enter, Escape; cancellation returns to menu or exits cleanly. Direct commands always remain available.
+
+Phase 5: Ink dashboard via `catnip ui`. The implementation provides a wide two-pane library/overview dashboard, narrow single-screen navigation, library/detail/task/notes/settings/help/rescue views, keyboard actions, search, refresh, cancellation, stale-request protection, C0/C1 control sanitization, terminal-cell-aware grapheme wrapping, semantic Ink theme styling, async error handling, and non-TTY fallback. Rescue uses a shared structured report service and renders its guidance inside Ink. Live terminal verification remains outstanding.
+
+## Dashboard implementation contract
+
+The mockup below is the wide-screen reference. The following contract makes its hierarchy and behavior explicit for implementation.
+
+### Dashboard layout contract
+
+#### Wide layout (80 columns or wider)
+
+- Keep the `CATNIP / PROJECT EXPLORER` header at the top.
+- Use a two-pane dashboard: a project library/search pane on the left and a selected-project overview on the right. Let the panes share available width, keeping the project list compact enough to leave room for details.
+- The project pane shows the selected row clearly, project name, lifecycle, and favorite indicator. Search and refresh hints belong with this pane.
+- The overview shows the selected project's name, lifecycle/activity, path, Git branch/status, detected stack, README/tests/docs presence, and a concise unfinished-task summary with a few task examples.
+- Place the latest scratch note and its next action in a distinct strip below the two panes. If there is no note, explain how to add one.
+- A selection change updates the overview without requiring a second screen transition. `Enter` opens the focused project's full detail view.
+
+#### Narrow layout (below 80 columns)
+
+- Replace the side-by-side panes with one screen at a time; do not horizontally scroll the dashboard.
+- The library screen contains the project list and search. Opening a project shows its overview, with details wrapping to terminal-cell width.
+- Keep tasks, notes, settings, help, and rescue as focused screens with a visible title and context-appropriate footer.
+- Preserve the selected project and prior screen when navigating back. `Esc` returns one level; from the project overview it returns to the library.
+- Never truncate a path where the full value cannot be reached in project details.
+
+#### Screen contract
+
+| Screen | Required content | Primary navigation |
+|---|---|---|
+| Library | Search query, project list, selected project, lifecycle/favorite cues, empty state when no projects are registered | `↑`/`↓` select, `/` search, `Enter` open, `R` refresh, `?` help |
+| Project overview | Full path, activity/source, lifecycle, Git state, stack, README/tests/docs presence, task count/examples, latest scratch note/next action | `h` tasks, `r` rescue, `o` editor, `s` notes, `Esc` library |
+| Tasks | All discovered tasks with marker, relative file, line, and text; explain when none are found | `Esc` back to the screen that opened Tasks, `R` refresh |
+| Notes | Existing notes and next actions; an explicit note-entry mode and save/cancel guidance | `n` new note, `Enter` save, `Esc` cancel or back to the screen that opened Notes |
+| Settings | Current settings and a pointer to `catnip config` for edits not supported in the TUI | `Esc` return |
+| Help | Context-independent shortcuts and screen-specific actions | `Esc` return |
+| Rescue result | Project activity, Git state, stack, task findings, latest note, warnings/partial status, and a prominent recommended next step | `Esc` returns to the originating project overview; footer lists available follow-up actions |
+
+The rescue screen renders the structured report returned by the shared rescue service. It must not call a CLI action or renderer that writes report text directly to stdout.
+
+#### Library search behavior
+
+- Pressing `/` enters search mode; typed text filters projects by name or tag.
+- While search mode is active, `Esc` clears the query and returns to the full project list.
+- Show this behavior in the search UI with guidance such as `Esc clear search / return to projects`.
+- Keep search-mode input handling separate from global shortcuts.
+
+#### Shared behavior
+
+- Keep a visible, context-specific footer; it must not advertise actions unavailable on the current screen.
+- Global shortcuts are disabled while search or note text entry is active. Text-entry screens explain how to save or cancel.
+- Loading, empty, partial, and error states say what happened and what the user can do next. Errors retain the selected project and any unsaved note draft.
+- Selection and asynchronous loads must remain race-safe. Stale rescue success and failure completions must not overwrite newer results after retry, cancellation, or project changes. Refresh preserves the current screen and selection where the project still exists.
+- At narrow widths, wrap content by terminal-cell width and grapheme boundaries. Keep full project paths reachable in detail.
+- Use the design-system tokens, non-color cues, ASCII fallbacks, sanitization, and terminal cleanup rules. Redirected and non-TTY modes must not enter Ink or emit cursor controls.
+
+```text
+ CATNIP / PROJECT EXPLORER
++----------------------+----------------------------------+
+| PROJECTS             | weather-app  /  Dormant          |
+| > weather-app        | C:\projects\weather-app         |
+|   book-finder        | React | main | 3 changed files   |
+|   catnip             | README present | Tests present    |
+| / Search             | TASKS                            |
+| ↑↓ select  Enter open| FIXME src/api.js:18 Handle errors|
++----------------------+----------------------------------+
+| LAST SCRATCH: API works  | NEXT: Add error handling       |
++---------------------------------------------------------+
+ ↑↓ select  Enter details  / search  R refresh  ? help  q quit
+```
+
+The mockup uses fictional project data. Search may match project name or tag; lifecycle/activity filters remain a later enhancement unless separately approved. The selected project overview is the primary context for tasks, notes, editor, and rescue actions. Confirm destructive metadata actions. Restore the terminal on exit and Ctrl+C, including cursor state after animation or cancellation. Non-TTY launch prints guidance instead of entering raw mode and uses plain output rules.
+
+Acceptance: navigate entirely by keyboard, wide and narrow layouts follow the screen contract, resize without crash, cancel scans, recover from missing paths, preserve notes after restart, and present rescue results inside the TUI with an actionable next step. No UI-specific business logic.

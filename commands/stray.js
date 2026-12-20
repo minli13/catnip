@@ -1,185 +1,224 @@
 import { text, confirm, select, isCancel } from '@clack/prompts';
-import fs, { read } from 'fs';
-import chalk from 'chalk';
-import path from 'path';
-import os from 'os';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { readConfig, writeConfig, resetProjectsRoot } from '../lib/config.js';
+import { getProjectActivityDetails } from '../lib/activity.js';
+import { discoverProjects, isProjectDirectory } from '../lib/discovery.js';
+import { sanitizeText } from '../lib/output.js';
+import { isInteractiveTerminal } from '../lib/ui/terminal.js';
+import { createTheme } from '../lib/ui/theme.js';
+import { activityMascot } from '../lib/ui/mascots.js';
+import { rescueAction } from './rescue.js';
 
+function isValidDirectory(directory) {
+    try {
+        return fs.existsSync(directory) && fs.statSync(directory).isDirectory();
+    } catch {
+        return false;
+    }
+}
 
-export async function strayAction(directory, options) {
-    let targetDir = "";
-    let goDefault = true;
-
-    // no directory, try path in config
-    if (!directory) {
-        const config = readConfig();
-        if (!config) {
-            console.log(chalk.red(`No config found.`));
-            return;
-        };
-
-        // --reset option: reset projects root directory
-        if (options.reset) {
-            if (config.projectsRoot) {
-                const shouldReset = await confirm({
-                    message: `Reset projects root directory? (${config.projectsRoot})`,
-                })
-                if (isCancel(shouldReset)) return;
-                if (shouldReset) {
-                    resetProjectsRoot();
-                    console.log("Projects root directory reset.");
-                }
-            } else {
-                console.log("Projects root directory is empty.");
-            }
-            return;
-        } else {
-            // config exists with path saved
-            if (config.projectsRoot) {
-                // confirm to reuse directory from config
-                const useConfig = await confirm({
-                    message: `Reuse directory to find stray projects? (${config.projectsRoot})`,
-                });
-                if (isCancel(useConfig)) return; // user hit Ctrl+C
-                if (useConfig) {
-                    targetDir = config.projectsRoot;
-                    goDefault = false;
-                } 
-            }
-        }
-            
-        if (goDefault) {
-            // default
-            const selectedPath = await select({
-                message: 'Meow, which directory?',
-                options: [
-                    { value: 'use current working directory', label: 'Use current working directory as projects root folder' },
-                    { value: 'enter a path', label: 'Enter a path as projects root folder' },
-                ],
-            });
-            if (isCancel(selectedPath)) return;
-
-            // use cwd
-            if (selectedPath === 'use current working directory') {
-                const useCwd = await confirm({
-                    message: `Find stray projects in current directory? (${process.cwd()})`,
-                });
-                if (isCancel(useCwd)) return;
-                // use cwd as targetDir
-                if (useCwd) {
-                    targetDir = `${process.cwd()}`;
-                } else {
-                    console.log("No path provided. Returning, meow.")
-                    return;
-                }
-            // enter a path
-            } else if (selectedPath === "enter a path") {
-                const projectsRoot = await text({
-                    message: 'Enter projects root folder: ',
-                });
-                if (isCancel(projectsRoot)) return; // user hit Ctrl+C
-                if (projectsRoot) {
-                    targetDir = path.resolve(projectsRoot);           
-                } else {
-                    console.log("No path provided. Returning, meow.")
-                    return;
-                }
-            } 
-        }
+export function resolveStrayDirectory(directory, {
+    config = readConfig(),
+    interactive = isInteractiveTerminal(),
+} = {}) {
+    if (directory) {
+        const targetDir = path.resolve(directory);
+        return isValidDirectory(targetDir)
+            ? { targetDir, source: 'explicit' }
+            : { error: `"${targetDir}" is not a valid directory.` };
     }
 
-    // use directory provided
-    else if (directory) {
-        targetDir = path.resolve(directory);
+    if (config?.projectsRoot && isValidDirectory(config.projectsRoot)) {
+        return { targetDir: path.resolve(config.projectsRoot), source: 'config' };
     }
 
-    // validate the path exists and is a directory
-    if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
-        console.log(chalk.red(`"${targetDir}" is not a valid directory.`));
+    if (!interactive) {
+        return { error: 'No valid projects directory was resolved. Provide a directory path or run in an interactive terminal.' };
+    }
+
+    return { needsPrompt: true, source: 'interactive' };
+}
+
+function setUsageError(message) {
+    console.error(createTheme().error(sanitizeText(message)));
+    process.exitCode = 2;
+}
+
+export function activityAge(date, now = Date.now()) {
+    if (!date) return null;
+    return Math.max(0, Math.floor((now - date.getTime()) / 86400000));
+}
+
+export function filterProjectsByMinimumAge(projects, minimumDays, now = Date.now()) {
+    return projects.filter((project) => {
+        const age = activityAge(project.activity.date, now);
+        return age !== null && age >= minimumDays;
+    });
+}
+
+export function activityMascotForAge(age) {
+    return activityMascot(age !== null && age > 7 ? 'sleeping' : 'idle');
+}
+
+export async function strayAction(directory, options = {}) {
+    const theme = createTheme();
+    const configPath = options.configPath;
+    const promptApi = options.prompts || { text, confirm, select, isCancel };
+    const isPromptCancel = promptApi.isCancel || isCancel;
+    const readConfigValue = options.config || readConfig(configPath);
+    const writeConfigValue = options.writeConfig || writeConfig;
+    const resetProjectsRootValue = options.resetProjectsRoot || resetProjectsRoot;
+
+    if (!directory && options.reset) {
+        try {
+            resetProjectsRootValue(configPath);
+        } catch (error) {
+            setUsageError(error.message);
+            return;
+        }
+        console.log('Projects root directory reset.');
         return;
     }
 
-    // raw read for validation checks
-    const rawContents = fs.readdirSync(targetDir, { withFileTypes: true });
+    const interactive = options.interactive ?? isInteractiveTerminal();
+    const resolution = resolveStrayDirectory(directory, { config: readConfigValue, interactive });
+    let targetDir = resolution.targetDir;
+    let shouldSave = false;
 
-    // warn if it looks like a single project
-    const hasGit = rawContents.some(e => e.name === '.git');
-    const hasPackageJson = rawContents.some(e => e.name === 'package.json');
+    if (resolution.error) {
+        setUsageError(resolution.error);
+        return;
+    }
 
-    if (hasGit || hasPackageJson) {
+    if (!targetDir && resolution.needsPrompt) {
+        const selectedPath = await promptApi.select({
+            message: 'Meow, which directory?',
+            options: [
+                { value: 'use current working directory', label: 'Use current working directory as projects root folder' },
+                { value: 'enter a path', label: 'Enter a path as projects root folder' },
+            ],
+        });
+        if (isPromptCancel(selectedPath)) return;
+
+        if (selectedPath === 'use current working directory') {
+            targetDir = process.cwd();
+        } else {
+            const projectsRoot = await promptApi.text({ message: 'Enter projects root folder: ' });
+            if (isPromptCancel(projectsRoot) || !projectsRoot) return;
+            targetDir = path.resolve(projectsRoot);
+        }
+
+        if (!isValidDirectory(targetDir)) {
+            setUsageError(`"${targetDir}" is not a valid directory.`);
+            return;
+        }
+
+        const saveDirectory = await promptApi.confirm({
+            message: `Save ${targetDir} as the projects root for future commands?`,
+        });
+        if (isPromptCancel(saveDirectory)) return;
+        shouldSave = saveDirectory;
+    }
+
+    let minimumDays;
+    if (options.days !== undefined) {
+        minimumDays = Number(options.days);
+        if (!Number.isInteger(minimumDays) || minimumDays < 0) {
+            setUsageError('--days must be a non-negative whole number.');
+            return;
+        }
+    }
+
+    console.log(theme.metadata(`Scanning ${sanitizeText(targetDir)}`));
+
+    if (isProjectDirectory(targetDir)) {
+        if (!interactive) {
+            setUsageError(`"${sanitizeText(targetDir)}" looks like a single project. Provide its parent directory or run interactively to confirm scanning it.`);
+            return;
+        }
         const proceed = await confirm({
             message: 'This looks like a single project, not a projects folder. Proceed anyway?',
         });
-        if (isCancel(proceed)) return;
-        if (!proceed) return;
+        if (isCancel(proceed) || !proceed) return;
     }
 
-    // filtered to use for display and ranking
-    const contents = rawContents
-        .filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
-        .map(e => e.name);
-    if (contents.length === 0) {
-        console.log(chalk.red('No project subdirectories found in that folder.'));
+    const { projects, warnings } = discoverProjects(targetDir);
+    for (const warning of warnings) console.log(theme.warning(`Warning: ${sanitizeText(warning)}`));
+
+    if (projects.length === 0) {
+        console.log(theme.error('No recognized project subdirectories found in that folder.'));
         return;
     }
 
-    let sortedContents = null;
+    const rows = projects.map((project) => ({
+        ...project,
+        activity: getProjectActivityDetails(project.directory),
+    }));
 
-    // save targetDir to catniprc.json
-    writeConfig({ projectsRoot: targetDir });
+    const filteredRows = minimumDays === undefined
+        ? rows
+        : filterProjectsByMinimumAge(rows, minimumDays);
 
-    // OPTIONS: rank, unrank
-    // --rank option: sort by most neglected
+    if (filteredRows.length === 0) {
+        console.log(theme.metadata('No projects meet the requested inactivity threshold.'));
+        return;
+    }
+
+    const sortByActivity = (a, b) => {
+        const aTime = a.activity.date?.getTime() ?? Number.POSITIVE_INFINITY;
+        const bTime = b.activity.date?.getTime() ?? Number.POSITIVE_INFINITY;
+        return aTime - bTime;
+    };
+
     if (options.rank) {
-        console.log("Ranking...");
-        sortedContents = contents
-            .filter(item => fs.statSync(path.join(targetDir, item)).isDirectory())
-            .sort((a, b) => {
-                const aTime = fs.statSync(path.join(targetDir, a)).mtime;
-                const bTime = fs.statSync(path.join(targetDir, b)).mtime;
-                return aTime - bTime;
-            })
-
-    }
-    // --unrank option: sort by least neglected
-    if (options.unrank) {
-        console.log("Unranking...");
-        sortedContents = contents
-            .filter(item => fs.statSync(path.join(targetDir, item)).isDirectory())
-            .sort((a, b) => {
-                const aTime = fs.statSync(path.join(targetDir, a)).mtime;
-                const bTime = fs.statSync(path.join(targetDir, b)).mtime;
-                return bTime - aTime;
-            })
+        console.log('Ranking most neglected projects...');
+        filteredRows.sort(sortByActivity);
+    } else if (options.unrank) {
+        console.log('Ranking least neglected projects...');
+        filteredRows.sort((a, b) => sortByActivity(b, a));
+    } else {
+        filteredRows.sort(sortByActivity);
     }
 
-    // display
-    const displayFolder = sortedContents ? sortedContents : contents;
-    console.log(chalk.dim(`\nContents of ${targetDir}:`));
-    for (const item of displayFolder) {
-        console.log(chalk.dim(`  - ${item}`));
-        if (displayFolder.indexOf(item) === 10) {
-            console.log(chalk.dim(`  ...and more`));
-            break;
-        };
+    if (shouldSave) {
+        try {
+            writeConfigValue({ projectsRoot: targetDir }, configPath);
+        } catch (error) {
+            setUsageError(error.message);
+            return;
+        }
     }
 
-    // next action
-    const action = await select({
+    console.log(theme.metadata(`\nContents of ${sanitizeText(targetDir)}:`));
+    filteredRows.slice(0, 10).forEach((project) => {
+        const age = activityAge(project.activity.date);
+        const activity = age === null ? 'activity unknown' : `active ${age} day${age === 1 ? '' : 's'} ago`;
+        const face = interactive ? `${activityMascotForAge(age)} ` : '';
+        console.log(theme.metadata(`  ${face}- ${sanitizeText(project.name)} (${activity}; source: ${project.activity.source})`));
+        for (const warning of project.activity.warnings) {
+            console.log(theme.warning(`    Warning: ${sanitizeText(warning)}`));
+        }
+    });
+    if (filteredRows.length > 10) console.log(theme.metadata('  ...and more'));
+
+    if (!interactive) return;
+
+    const action = await promptApi.select({
         message: 'Inspect a stray project?',
         options: [
             { value: 'inspect', label: 'Rescue a project' },
             { value: 'exit', label: 'Done for now' },
         ],
     });
-    if (isCancel(action)) return;
+    if (isPromptCancel(action) || action === 'exit') return;
 
-    if (action === "inspect") {
-
-    };
-
-    if (action === "exit") {
-
-    };
+    const project = await promptApi.select({
+        message: 'Select a project to rescue:',
+        options: filteredRows.slice(0, 10).map((item) => ({ value: item.name, label: item.name })),
+    });
+    if (isPromptCancel(project)) return;
+    const selectedProject = filteredRows.find((item) => item.name === project);
+    if (selectedProject) await (options.rescue || rescueAction)(selectedProject.directory);
 }
