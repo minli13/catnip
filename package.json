@@ -1,6 +1,6 @@
 {
   "name": "@minli13/catnip",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Rediscover forgotten projects and find a clear next step",
   "type": "module",
   "bin": {
