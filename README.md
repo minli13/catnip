@@ -10,13 +10,10 @@ Catnip is a local-first CLI for rediscovering projects you have set aside and fi
 
 ## Install
 
-Catnip is not yet published to npm. To install the current version from GitHub, install Node.js with npm, then run:
+Install Catnip from npm with:
 
 ```bash
-node --version
-git clone https://github.com/minli13/catnip.git
-cd catnip
-npm install --global .
+npm install --global @minli13/catnip
 ```
 
 Catnip requires Node.js `>=22.12.0`.
@@ -47,10 +44,12 @@ Register a project to keep it in your local Catnip library. Use the ID shown in 
 catnip adopt ./projects/weather-app
 catnip den
 catnip scratch PROJECT_ID --note "The API connection works" --next "Add error handling"
+catnip config set editor code
 catnip pounce PROJECT_ID
 ```
 
 Replace `PROJECT_ID` with the project ID from `catnip den`. You can also see library statistics with `catnip stats`, manage preferences with `catnip config`, or open the interactive dashboard with `catnip ui`.
+Configure your editor before using `pounce`; replace `code` with the editor command available on your system.
 
 ## How Catnip handles your files
 

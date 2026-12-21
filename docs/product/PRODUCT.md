@@ -12,7 +12,8 @@ Students, hobbyists and developers with multiple repositories. Discover with `st
 ## Scope
 - Foundation: reliable read-only scanning, task discovery and recovery reports.
 - CLI release: polished output, interactive menu, persistent library, notes, settings and statistics.
-- Later: full TUI, optional AI and GitHub integration.
+- Interactive dashboard: optional TUI for users who prefer a terminal interface (Phase 5 complete).
+- Later: optional AI and GitHub integration, subject to separate scope and privacy review.
 - Non-goals: automatic code edits, commits, dependency installation, cloud accounts or background monitoring.
 
 ## Success criteria
