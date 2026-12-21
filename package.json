@@ -9,9 +9,10 @@
   "files": [
     "bin/",
     "commands/",
-    "docs/features/",
-    "docs/reference/",
     "lib/",
+    "docs/reference/CLI_SPEC.md",
+    "docs/reference/DESIGN_SYSTEM.md",
+    "docs/reference/SECURITY.md",
     "LICENSE",
     "README.md"
   ],
