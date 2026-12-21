@@ -60,7 +60,8 @@ test('project-manager commands adopt, edit, note, list, stats, pounce, and forge
                 return { on() {} };
             },
         });
-        assert.deepEqual(spawnCall.args, ['--reuse-window', projectPath]);
+        assert.deepEqual(spawnCall.args, ['--reuse-window', project.path]);
+        assert.equal(spawnCall.options.cwd, project.path);
         assert.equal(spawnCall.options.shell, false);
 
         denForgetAction(project.id, { yes: true, registryPath });

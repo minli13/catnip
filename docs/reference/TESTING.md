@@ -18,7 +18,7 @@ Terminal-facing tests and manual checks must use [DESIGN_SYSTEM](DESIGN_SYSTEM.m
 | Activity | threshold boundaries, future/unknown dates, non-Git mtime, no commits, dirty tree, Git unavailable |
 | Hunt | nested files, multiple markers, CRLF, binary/oversize, custom markers, Markdown checkboxes |
 | Rescue | missing README, malformed manifest, no Git, partial scan, evidence-based recommendations |
-| Registry | duplicate paths, ambiguous names, missing project, persistence, corrupt JSON, concurrent writes |
+| Registry | duplicate and canonicalized paths, ambiguous names, missing project, persistence, corrupt JSON, concurrent writes |
 | CLI | help, unknown flags, exit codes, JSON purity, no-color, non-TTY, cancellation, and `stray` directory resolution priority |
 | TUI | wide two-pane and narrow single-screen layouts, context-specific keyboard guidance, selection/back navigation, stale requests, empty/error states, terminal restoration; rescue uses structured results, renders its next-step guidance in Ink, and emits no CLI report text to stdout |
 | Security | symlink escape, secret exclusions, shell metacharacters, ANSI injection, export overwrite |
