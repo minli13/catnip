@@ -1,22 +1,38 @@
 {
-  "name": "catnip",
+  "name": "@minli13/catnip",
   "version": "1.0.0",
-  "description": "",
+  "description": "Rediscover forgotten projects and find a clear next step",
   "type": "module",
-  "main": "",
   "bin": {
     "catnip": "bin/catnip.js"
   },
+  "files": [
+    "bin/",
+    "commands/",
+    "docs/features/",
+    "docs/reference/",
+    "lib/",
+    "LICENSE",
+    "README.md"
+  ],
   "scripts": {
     "test": "node tests/run-tests.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/minli13/catnip.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "cli",
+    "project-management",
+    "developer-tools",
+    "productivity"
+  ],
+  "author": "minli13",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/minli13/catnip/issues"
   },

@@ -15,6 +15,28 @@ import { reportFatalError } from '../lib/cli.js';
 import { inspectProject } from '../lib/intelligence.js';
 
 const fixtureRoot = path.resolve('tests/fixtures');
+const displayEnvironmentKeys = ['NO_COLOR', 'FORCE_COLOR', 'CATNIP_COLOR', 'CATNIP_PLAIN'];
+
+function useNonTTYDisplayEnvironment() {
+    const previous = new Map(displayEnvironmentKeys.map((key) => [key, process.env[key]]));
+    const streams = [process.stdin, process.stdout, process.stderr].map((stream) => ({
+        stream,
+        isTTY: stream.isTTY,
+        hasOwnIsTTY: Object.prototype.hasOwnProperty.call(stream, 'isTTY'),
+    }));
+    for (const key of displayEnvironmentKeys) delete process.env[key];
+    for (const { stream } of streams) stream.isTTY = false;
+    return () => {
+        for (const [key, value] of previous) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        for (const { stream, isTTY, hasOwnIsTTY } of streams) {
+            if (hasOwnIsTTY) stream.isTTY = isTTY;
+            else delete stream.isTTY;
+        }
+    };
+}
 
 test('findTodos discovers supported markers and ignores node_modules', async () => {
     const target = await mkdtemp(path.join(tmpdir(), 'catnip-hunt-'));
@@ -89,6 +111,7 @@ test('rescue sanitizes manifest-derived stack values in normal output', async ()
     const target = await mkdtemp(path.join(tmpdir(), 'catnip-rescue-sanitize-'));
     const originalLog = console.log;
     const output = [];
+    const restoreDisplayEnvironment = useNonTTYDisplayEnvironment();
 
     try {
         await writeFile(path.join(target, 'package.json'), JSON.stringify({ dependencies: { [`react\u001b[31m`]: '^1.0.0' } }));
@@ -97,6 +120,7 @@ test('rescue sanitizes manifest-derived stack values in normal output', async ()
         assert.equal(output.join('\n').includes('\u001b'), false);
     } finally {
         console.log = originalLog;
+        restoreDisplayEnvironment();
         await rm(target, { recursive: true, force: true });
     }
 });
@@ -106,13 +130,10 @@ test('redirected stray and rescue output contains no ANSI styling', async () => 
     const project = path.join(root, 'project');
     const originalLog = console.log;
     const originalError = console.error;
-    const previousNoColor = process.env.NO_COLOR;
-    const previousPlain = process.env.CATNIP_PLAIN;
+    const restoreDisplayEnvironment = useNonTTYDisplayEnvironment();
     const output = [];
 
     try {
-        delete process.env.NO_COLOR;
-        delete process.env.CATNIP_PLAIN;
         await mkdir(project);
         await writeFile(path.join(project, 'package.json'), '{}');
         console.log = (...args) => output.push(args.join(' '));
@@ -123,10 +144,7 @@ test('redirected stray and rescue output contains no ANSI styling', async () => 
     } finally {
         console.log = originalLog;
         console.error = originalError;
-        if (previousNoColor === undefined) delete process.env.NO_COLOR;
-        else process.env.NO_COLOR = previousNoColor;
-        if (previousPlain === undefined) delete process.env.CATNIP_PLAIN;
-        else process.env.CATNIP_PLAIN = previousPlain;
+        restoreDisplayEnvironment();
         await rm(root, { recursive: true, force: true });
     }
 });
@@ -545,6 +563,7 @@ test('non-TTY hunt output contains no terminal control sequences', async () => {
     const output = [];
     const originalLog = console.log;
     const originalError = console.error;
+    const restoreDisplayEnvironment = useNonTTYDisplayEnvironment();
 
     try {
         await writeFile(path.join(target, 'app.js'), '// TODO static output');
@@ -554,6 +573,7 @@ test('non-TTY hunt output contains no terminal control sequences', async () => {
     } finally {
         console.log = originalLog;
         console.error = originalError;
+        restoreDisplayEnvironment();
         await rm(target, { recursive: true, force: true });
     }
 

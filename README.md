@@ -13,10 +13,13 @@ Catnip is a local-first CLI for rediscovering projects you have set aside and fi
 Catnip is not yet published to npm. To install the current version from GitHub, install Node.js with npm, then run:
 
 ```bash
+node --version
 git clone https://github.com/minli13/catnip.git
 cd catnip
 npm install --global .
 ```
+
+Catnip requires Node.js `>=22.12.0`.
 
 Check that the command is available:
 

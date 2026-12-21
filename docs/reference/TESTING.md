@@ -10,7 +10,7 @@ The current sandbox does not allow child processes to spawn from inside the Node
 
 ## Design-system verification
 
-Terminal-facing tests and manual checks must use [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the oracle. Cover `NO_COLOR`, `--no-color` and `--plain`; verify that state is not conveyed by color alone; exercise narrow terminal-cell widths with wide Unicode/graphemes, path wrapping/truncation and ASCII fallbacks; verify CR/tab control normalization and semantic Ink theme roles; confirm JSON/redirected output contains no styling, animation or cursor control; and verify mascot/progress cleanup on success, error and cancellation.
+Terminal-facing tests and manual checks must use [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the oracle. Cover `NO_COLOR`, `FORCE_COLOR`, `--no-color` and `--plain`; verify that state is not conveyed by color alone; exercise narrow terminal-cell widths with wide Unicode/graphemes, path wrapping/truncation and ASCII fallbacks; verify CR/tab control normalization and semantic Ink theme roles; confirm JSON/redirected output contains no styling, animation or cursor control; and verify mascot/progress cleanup on success, error and cancellation. Tests asserting redirected output must clear and restore display-policy environment variables and simulate/restore non-TTY stream flags so results do not depend on the terminal that launches the suite.
 
 | Area | Required cases |
 |---|---|

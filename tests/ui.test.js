@@ -161,6 +161,44 @@ test('theme exposes shared design tokens and disables Ink colors in plain mode',
     }
 });
 
+test('theme accents meet readable contrast on light and dark backgrounds', () => {
+    function luminance(hex) {
+        const channels = hex.match(/[a-f\d]{2}/gi).map((channel) => parseInt(channel, 16) / 255);
+        const linear = channels.map((channel) =>
+            channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+    }
+
+    for (const token of ['catnip', 'lavender', 'amber', 'rose']) {
+        const value = luminance(DESIGN_TOKENS[token]);
+        const lightRatio = 1.05 / (value + 0.05);
+        const darkRatio = (value + 0.05) / 0.05;
+        assert.ok(lightRatio >= 4.5, `${token} light-background contrast ${lightRatio.toFixed(2)} is below 4.5:1`);
+        assert.ok(darkRatio >= 4.5, `${token} dark-background contrast ${darkRatio.toFixed(2)} is below 4.5:1`);
+    }
+});
+
+test('welcome banner keeps cat ASCII in terminal-default foreground', () => {
+    const previousNoColor = process.env.NO_COLOR;
+    const previousForceColor = process.env.FORCE_COLOR;
+    try {
+        delete process.env.NO_COLOR;
+        delete process.env.FORCE_COLOR;
+        const banner = renderBanner(createTheme({ color: 'always', isTTY: true }), 80).split('\n');
+
+        assert.ok(banner[0].startsWith(' /\\_/\\'));
+        assert.ok(banner[1].startsWith('   ( o.o )'));
+        assert.equal(banner[2], '    > ^ <');
+        assert.equal(banner[1].includes('\u001b'), false);
+        assert.equal(banner[2].includes('\u001b'), false);
+    } finally {
+        if (previousNoColor === undefined) delete process.env.NO_COLOR;
+        else process.env.NO_COLOR = previousNoColor;
+        if (previousForceColor === undefined) delete process.env.FORCE_COLOR;
+        else process.env.FORCE_COLOR = previousForceColor;
+    }
+});
+
 test('terminal text wraps to the requested width', () => {
     assert.equal(wrapText('one two three four', 7), 'one two\nthree\nfour');
     assert.equal(wrapText('abcdefghij', 4), 'abcd\nefgh\nij');

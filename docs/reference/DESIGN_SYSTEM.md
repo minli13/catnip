@@ -10,14 +10,14 @@ Cozy, muted pastel, minimalist. Use cat language sparingly; clarity comes first.
 
 | Token | Hex | Role |
 |---|---|---|
-| catnip | #C3D6AD | Brand, success |
-| lavender | #C4B5E0 | Metadata and headings |
-| amber | #E5BF73 | Warnings, sleeping |
-| rose | #E59A9A | Errors, dormant |
+| catnip | #5C7F48 | Brand, success |
+| lavender | #846AA7 | Metadata and headings |
+| amber | #897342 | Warnings, sleeping |
+| rose | #AC5F6B | Errors, dormant |
 | cream | #E8E4DC | Text on dark preview |
 | charcoal | #14161B | Preview only; never force terminal background |
 
-Use terminal default foreground for body text; adapt colors to capabilities and light backgrounds. Never rely on color alone. ASCII fallback for Unicode icons/borders. Respect NO_COLOR, --no-color and --plain. Width-aware wrapping; truncate paths only with full value available in detailed output. No cursor control in redirected output.
+Use terminal default foreground for body text and ASCII mascot art; accent tokens must remain readable on both light and dark terminal backgrounds. Never rely on color alone. ASCII fallback for Unicode icons/borders. Respect NO_COLOR, --no-color and --plain. Width-aware wrapping; truncate paths only with full value available in detailed output. No cursor control in redirected output.
 
 | State | Mascot face | Usage |
 |---|---|---|
