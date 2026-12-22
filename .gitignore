@@ -1,5 +1,11 @@
 node_modules/
 
+# Share only the README demo GIFs
+/demos/*
+!/demos/assets/
+/demos/assets/*
+!/demos/assets/*.gif
+
 # Private prompts, agent workspaces and session state
 /prompts/
 /.agents/
