@@ -16,6 +16,7 @@ node_modules/
 
 # Local archives and private engineering notes
 docs/archive/
+docs/features/
 docs/reviews/
 docs/product/
 docs/release/

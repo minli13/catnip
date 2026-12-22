@@ -45,8 +45,14 @@ export function denEditAction(identifier, options = {}) {
 
 export async function denForgetAction(identifier, options = {}, prompts = { confirm }) {
     try {
-        if (!options.yes && !isInteractiveTerminal()) throw new Error('Forgetting a project requires --yes in non-interactive mode.');
-        if (!options.yes && !(await prompts.confirm({ message: 'Forget this project metadata?' }))) return null;
+        if (options.yes !== true) {
+            if (!(options.interactive ?? isInteractiveTerminal())) throw new Error('Forgetting a project requires --yes in non-interactive mode.');
+            const approved = await prompts.confirm({ message: 'Forget this project and its notes? Source files will stay on disk.', initialValue: false });
+            if (approved !== true) {
+                console.log('Project kept in library.');
+                return null;
+            }
+        }
         const project = forgetProject(identifier, options.registryPath);
         console.log(`Forgot ${sanitizeText(project.name)}. Source files were not changed.`);
         return project;

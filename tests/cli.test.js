@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import metadata from '../package.json' with { type: 'json' };
 
 import { createProgram } from '../lib/cli.js';
 import { validateGroupBy } from '../commands/hunt.js';
 import { validateExportFormat } from '../commands/rescue.js';
 import { createTheme } from '../lib/ui/theme.js';
 import { DEFAULT_SETTINGS } from '../lib/settings.js';
+
+test('CLI version follows package metadata', () => {
+    assert.equal(createProgram().version(), metadata.version);
+});
 
 test('CLI program registers the Phase 1 commands and help text', () => {
     const program = createProgram();

@@ -396,6 +396,30 @@ test('welcome menu routes implemented actions and hides unavailable features', a
     assert.deepEqual(calls, ['intro', 'hunt', ['outro', `${mascot('idle')} See you next time.`]]);
 });
 
+test('welcome menu skips the farewell on failed actions and blank rescue input', async () => {
+    const previousExitCode = process.exitCode;
+    try {
+        for (const path of ['missing', '', '   ']) {
+            process.exitCode = 0;
+            const calls = [];
+            await runWelcomeMenu({
+                interactive: true,
+                prompts: {
+                    intro() {},
+                    select: () => 'rescue',
+                    text: () => path,
+                    outro: (message) => calls.push(message),
+                },
+                actions: { rescue: () => { calls.push('rescue'); process.exitCode = 2; } },
+            });
+            assert.deepEqual(calls, path === 'missing' ? ['rescue'] : [`${mascot('confused')} Enter a project directory.`]);
+            assert.equal(process.exitCode, 2);
+        }
+    } finally {
+        process.exitCode = previousExitCode;
+    }
+});
+
 test('welcome menu handles main-menu cancellation without invoking actions', async () => {
     const cancelled = Symbol('cancelled');
     const calls = [];

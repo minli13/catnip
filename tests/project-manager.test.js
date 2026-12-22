@@ -13,6 +13,36 @@ import { statsAction } from '../commands/stats.js';
 import { readRegistry } from '../lib/registry.js';
 import { writeSettings } from '../lib/settings.js';
 
+test('forget requires explicit confirmation and preserves notes on cancellation', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-confirm-'));
+    const registryPath = path.join(root, 'registry.json');
+    const projectPath = path.join(root, 'project');
+    const previousExitCode = process.exitCode;
+    try {
+        await mkdir(projectPath);
+        const { id } = adoptAction(projectPath, { registryPath });
+        scratchAction(id, { note: 'Keep me', registryPath });
+        const before = readRegistry(registryPath);
+        assert.equal(await denForgetAction(id, { registryPath, interactive: false }), null);
+        assert.equal(process.exitCode, 2);
+        assert.deepEqual(readRegistry(registryPath), before);
+        process.exitCode = previousExitCode;
+        const options = { registryPath, interactive: true };
+        for (const answer of [false, Symbol('cancel')]) {
+            const result = await denForgetAction(id, options, { confirm: async () => answer });
+            assert.equal(result, null);
+            assert.deepEqual(readRegistry(registryPath), before);
+        }
+        const removed = await denForgetAction(id, options, { confirm: async () => true });
+        assert.equal(removed.id, id);
+        assert.equal(readRegistry(registryPath).projects.length, 0);
+        assert.ok((await stat(projectPath)).isDirectory());
+    } finally {
+        process.exitCode = previousExitCode;
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
 test('project-manager commands adopt, edit, note, list, stats, pounce, and forget safely', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'catnip-manager-'));
     const projectPath = path.join(root, 'project');
