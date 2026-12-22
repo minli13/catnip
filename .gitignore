@@ -1,11 +1,17 @@
 node_modules/
 
-# Internal planning and agent notes
-prompts/
-CHANGELOG.md
+# Private prompts, agent workspaces and session state
+/prompts/
+/.agents/
+/.codex/
+/.claude/worktrees/
+/.claude/settings.local.json
+/AGENTS.local.md
+
+# Local archives and private engineering notes
 docs/archive/
 docs/reviews/
-docs/product/ROADMAP.md
-docs/product/PROGRESS.md
-docs/product/ISSUES.md
+docs/product/
+docs/release/
 docs/reference/DECISIONS.md
+**.local.md
