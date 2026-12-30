@@ -1,7 +1,7 @@
 import { confirm } from '@clack/prompts';
 import { isInteractiveTerminal } from '../lib/ui/terminal.js';
 import { createReport, renderJson } from '../lib/reports.js';
-import { forgetProject, listProjects, resolveProject, updateProject } from '../lib/registry.js';
+import { listProjects, removeConfirmedProject, resolveProject, updateProject } from '../lib/registry.js';
 import { sanitizeText } from '../lib/output.js';
 
 export function denAction(options = {}) {
@@ -45,15 +45,22 @@ export function denEditAction(identifier, options = {}) {
 
 export async function denForgetAction(identifier, options = {}, prompts = { confirm }) {
     try {
+        if (options.yes !== true && !(options.interactive ?? isInteractiveTerminal())) {
+            throw new Error('Forgetting a project requires --yes in non-interactive mode.');
+        }
+        const project = resolveProject(identifier, options.registryPath);
         if (options.yes !== true) {
-            if (!(options.interactive ?? isInteractiveTerminal())) throw new Error('Forgetting a project requires --yes in non-interactive mode.');
-            const approved = await prompts.confirm({ message: 'Forget this project and its notes? Source files will stay on disk.', initialValue: false });
+            const count = project.notes.length;
+            const approved = await prompts.confirm({
+                message: `Forget ${sanitizeText(project.name)} (${sanitizeText(project.path)})? This removes ${count} ${count === 1 ? 'note' : 'notes'} and saved metadata. Project files stay on disk.`,
+                initialValue: false,
+            });
             if (approved !== true) {
                 console.log('Project kept in library.');
                 return null;
             }
         }
-        const project = forgetProject(identifier, options.registryPath);
+        removeConfirmedProject(project, options.registryPath);
         console.log(`Forgot ${sanitizeText(project.name)}. Source files were not changed.`);
         return project;
     } catch (error) {

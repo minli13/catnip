@@ -114,9 +114,11 @@ export async function strayAction(directory, options = {}) {
             setUsageError(`"${targetDir}" is not a valid directory.`);
             return;
         }
+    }
 
+    if (interactive && (resolution.needsPrompt || options.promptToSave)) {
         const saveDirectory = await promptApi.confirm({
-            message: `Save ${targetDir} as the projects root for future commands?`,
+            message: `Save ${sanitizeText(targetDir)} as the projects root for future commands?`,
         });
         if (isPromptCancel(saveDirectory)) return;
         shouldSave = saveDirectory;
@@ -133,7 +135,7 @@ export async function strayAction(directory, options = {}) {
 
     console.log(theme.metadata(`Scanning ${sanitizeText(targetDir)}`));
 
-    if (isProjectDirectory(targetDir)) {
+    if (!options.scanConfirmed && isProjectDirectory(targetDir)) {
         if (!interactive) {
             setUsageError(`"${sanitizeText(targetDir)}" looks like a single project. Provide its parent directory or run interactively to confirm scanning it.`);
             return;
@@ -144,11 +146,21 @@ export async function strayAction(directory, options = {}) {
         if (isCancel(proceed) || !proceed) return;
     }
 
+    if (shouldSave) {
+        try {
+            writeConfigValue({ projectsRoot: targetDir }, configPath);
+        } catch (error) {
+            setUsageError(error.message);
+            return;
+        }
+    }
+
     const { projects, warnings } = discoverProjects(targetDir);
     for (const warning of warnings) console.log(theme.warning(`Warning: ${sanitizeText(warning)}`));
 
     if (projects.length === 0) {
         console.log(theme.error('No recognized project subdirectories found in that folder.'));
+        if (options.returnProjects) return [];
         return;
     }
 
@@ -182,15 +194,6 @@ export async function strayAction(directory, options = {}) {
         filteredRows.sort(sortByActivity);
     }
 
-    if (shouldSave) {
-        try {
-            writeConfigValue({ projectsRoot: targetDir }, configPath);
-        } catch (error) {
-            setUsageError(error.message);
-            return;
-        }
-    }
-
     console.log(theme.metadata(`\nContents of ${sanitizeText(targetDir)}:`));
     filteredRows.slice(0, 10).forEach((project) => {
         const age = activityAge(project.activity.date);
@@ -203,6 +206,7 @@ export async function strayAction(directory, options = {}) {
     });
     if (filteredRows.length > 10) console.log(theme.metadata('  ...and more'));
 
+    if (options.returnProjects) return filteredRows;
     if (!interactive) return;
 
     const action = await promptApi.select({

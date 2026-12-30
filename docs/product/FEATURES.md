@@ -21,9 +21,9 @@ See the [changelog](../../CHANGELOG.local.md) for launch history. Verify individ
 | F15 | Release | Clean install, cross-platform CI, documented commands and npm package smoke test | Launch |
 | F16 | Optional AI | Explicit opt-in, preview selected inputs, redact secrets, label generated advice; offline core unchanged | Proposed |
 | F17 | [Task visibility](../features/F17-task-visibility.md) | Include or exclude paths, search text and local assignees, persist hide rules and restore hidden tasks. Keep counts and recommendations consistent across views. Plan completion and reopening separately without editing scanned projects. | Proposed |
-| F18 | [Interactive recovery](../features/F18-interactive-recovery.md) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | Proposed |
+| F18 | [Interactive recovery](../features/F18-interactive-recovery.md) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | v1.1.0 candidate |
 
-## Proposed extensions to launch features
+## v1.1.0 candidate extensions to launch features
 
 | ID | Scope | Acceptance criteria |
 | --- | --- | --- |

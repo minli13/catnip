@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
 
 import { renderBanner } from '../lib/ui/banner.js';
 import { activityMascot, completionMascot, errorMascot, mascot, resultMascot } from '../lib/ui/mascots.js';
+import { directoryIssue } from '../lib/ui/directory.js';
 import { runWelcomeMenu } from '../lib/ui/menu.js';
 import { createProgress } from '../lib/ui/progress.js';
 import { createTheme, DESIGN_TOKENS } from '../lib/ui/theme.js';
@@ -220,7 +223,7 @@ test('banner and menu text stay within narrow widths', async () => {
             intro: () => {},
             select: (options) => {
                 selectOptions = options;
-                return 'hunt';
+                return 'exit';
             },
             text: () => '',
             outro: () => {},
@@ -240,7 +243,7 @@ test('plain mode keeps prompts while disabling styling', async () => {
             intro: (message) => calls.push(['intro', message]),
             select: () => {
                 calls.push(['select']);
-                return 'hunt';
+                return calls.length === 2 ? 'hunt' : calls.length === 3 ? 'current' : 'exit';
             },
             text: () => '',
             outro: () => calls.push(['outro']),
@@ -248,10 +251,10 @@ test('plain mode keeps prompts while disabling styling', async () => {
         actions: { hunt: () => calls.push(['hunt']) },
     });
 
-    assert.equal(result, 'hunt');
+    assert.equal(result, 'exit');
     assert.equal(calls[0][0], 'intro');
     assert.equal(calls[0][1].includes('\u001b'), false);
-    assert.deepEqual(calls.slice(1), [['select'], ['hunt'], ['outro']]);
+    assert.deepEqual(calls.slice(1), [['select'], ['select'], ['hunt'], ['select'], ['outro']]);
 });
 
 test('non-interactive progress is static and side-effect free', () => {
@@ -373,51 +376,111 @@ test('animation always animates interactive progress', () => {
     assert.equal(timerScheduled, true);
 });
 
-test('welcome menu routes implemented actions and hides unavailable features', async () => {
+test('welcome menu routes current, saved and typed directories with one banner', async () => {
     const calls = [];
-    const prompts = {
-        intro: () => calls.push('intro'),
-        select: ({ options }) => {
-            assert.deepEqual(options.map((option) => option.value), ['stray', 'hunt', 'rescue']);
-            return 'hunt';
-        },
-        text: () => '',
-        outro: (message) => calls.push(['outro', message]),
-    };
-
+    const choices = ['hunt', 'current', 'menu', 'stray', 'saved', 'menu', 'rescue', 'enter', 'exit'];
     const result = await runWelcomeMenu({
         interactive: true,
-        prompts,
-        actions: { hunt: () => calls.push('hunt') },
-        output: { log() {} },
+        getSavedRoot: () => 'tests/fixtures',
+        options: { plain: true, width: 24 },
+        prompts: {
+            intro: () => calls.push('intro'),
+            select: ({ options }) => {
+                const choice = choices.shift();
+                assert.ok(options.some((option) => option.value === choice));
+                if (choice === 'saved') assert.equal(options[0].value, 'saved');
+                return choice;
+            },
+            text: () => 'tests/fixtures/demo-project',
+            outro: (message) => calls.push(message),
+        },
+        actions: {
+            hunt: (dir) => calls.push(dir),
+            stray: (dir, options) => { calls.push([dir, options.promptToSave]); return []; },
+            rescue: (dir) => calls.push(dir),
+        },
     });
 
-    assert.equal(result, 'hunt');
-    assert.deepEqual(calls, ['intro', 'hunt', ['outro', `${mascot('idle')} See you next time.`]]);
+    assert.equal(result, 'exit');
+    assert.deepEqual(calls, ['intro', process.cwd(), [path.resolve('tests/fixtures'), false],
+        path.resolve('tests/fixtures/demo-project'), `${mascot('idle')} See you next time.`]);
 });
 
-test('welcome menu skips the farewell on failed actions and blank rescue input', async () => {
+test('directory retry preserves input, validates blanks and scans only the corrected path', async () => {
+    const choices = ['rescue', 'enter', 'retry', 'retry', 'rescue', 'enter', 'exit'];
+    const paths = ['package.json', 'package.json/missing', 'tests', 'tests'];
+    const initial = [];
+    const errors = [];
+    const scans = [];
     const previousExitCode = process.exitCode;
     try {
-        for (const path of ['missing', '', '   ']) {
-            process.exitCode = 0;
-            const calls = [];
-            await runWelcomeMenu({
-                interactive: true,
-                prompts: {
-                    intro() {},
-                    select: () => 'rescue',
-                    text: () => path,
-                    outro: (message) => calls.push(message),
+        process.exitCode = 0;
+        await runWelcomeMenu({
+            interactive: true,
+            prompts: {
+                intro() {},
+                select: ({ message, options }) => {
+                    const choice = choices.shift();
+                    assert.ok(options.some((option) => option.value === choice));
+                    if (choice === 'retry') errors.push(message);
+                    return choice;
                 },
-                actions: { rescue: () => { calls.push('rescue'); process.exitCode = 2; } },
-            });
-            assert.deepEqual(calls, path === 'missing' ? ['rescue'] : [`${mascot('confused')} Enter a project directory.`]);
-            assert.equal(process.exitCode, 2);
-        }
+                text: ({ validate, initialValue }) => {
+                    assert.match(validate(''), /Enter a project directory/);
+                    assert.match(validate('   '), /o_O/);
+                    assert.equal(validate('tests'), undefined);
+                    initial.push(initialValue);
+                    return paths.shift();
+                },
+                outro() {},
+            },
+            actions: {
+                rescue: (dir) => {
+                    assert.equal(process.exitCode, 0);
+                    scans.push(dir);
+                    if (scans.length === 1) process.exitCode = 2;
+                },
+            },
+        });
+        assert.deepEqual(scans, [path.resolve('tests'), path.resolve('tests')]);
+        assert.deepEqual(initial, [undefined, 'package.json', 'package.json/missing', path.resolve('tests')]);
+        assert.match(errors[0], /o_O.*file/);
+        assert.equal(errors.length, 2);
+        assert.equal(process.exitCode, 0);
     } finally {
         process.exitCode = previousExitCode;
     }
+});
+
+test('missing, denied and linked directories get distinct guidance', () => {
+    assert.match(directoryIssue('missing', { lstatSync() { throw { code: 'ENOENT' }; } }), /T\.T.*not found/);
+    assert.match(directoryIssue('private', {
+        lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+        opendirSync() { throw { code: 'EACCES' }; },
+    }), /T\.T.*Permission denied/);
+    assert.match(directoryIssue('link', { lstatSync: () => ({ isSymbolicLink: () => true }) }), /o_O.*link/);
+});
+
+test('recovery supports choose, back, main menu and exit without dispatching a scan', async () => {
+    const choices = ['stray', 'enter', 'choose', 'back', 'hunt', 'enter', 'menu', 'rescue', 'enter', 'exit'];
+    const result = await runWelcomeMenu({
+        interactive: true,
+        getSavedRoot: () => 'package.json',
+        prompts: {
+            intro() {},
+            select: ({ options, message }) => {
+                const choice = choices.shift();
+                assert.ok(!message.includes('\x1b'));
+                assert.ok(!options.some((option) => option.value === 'saved'));
+                assert.ok(options.some((option) => option.value === choice));
+                return choice;
+            },
+            text: () => 'tests/\x1b[31mnonexistent\x1b[0m',
+            outro() {},
+        },
+    });
+    assert.equal(result, 'exit');
+    assert.deepEqual(choices, []);
 });
 
 test('welcome menu handles main-menu cancellation without invoking actions', async () => {
@@ -440,22 +503,205 @@ test('welcome menu handles main-menu cancellation without invoking actions', asy
     assert.deepEqual(calls, ['intro', ['outro', `${mascot('idle')} See you next time.`]]);
 });
 
-test('welcome menu handles cancelled rescue path without invoking rescue', async () => {
+test('nested Escape returns to the menu and Ctrl+C exits without scanning', async () => {
+    const input = new EventEmitter();
     const cancelled = Symbol('cancelled');
+    const calls = [];
+    const keys = ['escape', 'escape', 'c'];
+    const result = await runWelcomeMenu({
+        interactive: true,
+        input,
+        prompts: {
+            intro() {},
+            select: ({ options }) => {
+                assert.ok(keys.length);
+                return options.some((option) => option.value === 'enter') ? 'enter' : 'rescue';
+            },
+            text: () => {
+                const name = keys.shift();
+                input.emit('keypress', undefined, { name, ctrl: name === 'c' });
+                return cancelled;
+            },
+            outro: (message) => calls.push(message),
+        },
+        actions: { rescue: () => assert.fail('Unexpected rescue') },
+        isCancelled: (value) => value === cancelled,
+    });
+
+    assert.equal(result, 'cancelled');
+    assert.deepEqual(keys, []);
+    assert.equal(input.listenerCount('keypress'), 0);
+    assert.deepEqual(calls, [`${mascot('idle')} See you next time.`]);
+});
+
+async function runDirectoryFlow(choices, { projects = [], discovered = [], input, inspect = () => {} } = {}) {
     const calls = [];
     const result = await runWelcomeMenu({
         interactive: true,
-        prompts: {
-            intro: () => {},
-            select: () => 'rescue',
-            text: () => cancelled,
-            outro: (message) => calls.push(['outro', message]),
+        getProjects: () => {
+            if (projects instanceof Error) throw projects;
+            return projects;
         },
-        actions: { rescue: () => calls.push('rescue') },
-        isCancelled: (value) => value === cancelled,
-        output: { log() {} },
+        prompts: {
+            intro() {},
+            outro() {},
+            select: (prompt) => {
+                const choice = choices.shift();
+                inspect(prompt, choice);
+                if (choice !== 'cancel') assert.ok(prompt.options.some(({ value }) => value === choice), prompt.message);
+                return choice;
+            },
+            text: (options) => typeof input === 'function' ? input(options) : input,
+        },
+        isCancelled: (value) => value === 'cancel',
+        actions: {
+            hunt: (dir) => calls.push(['hunt', dir]),
+            rescue: (dir) => calls.push(['rescue', dir]),
+            stray: (dir, options) => { calls.push(['stray', dir, options]); return discovered; },
+        },
     });
+    assert.equal(result, 'exit');
+    assert.deepEqual(choices, []);
+    return calls;
+}
 
-    assert.equal(result, 'rescue');
-    assert.deepEqual(calls, [['outro', `${mascot('idle')} See you next time.`]]);
+test('adopted selections distinguish duplicate names and sanitize registry text', async () => {
+    const projects = ['tests', 'tests/fixtures'].map((dir) => ({
+        name: '\x1b[31mdemo\nproject', lifecycle: 'planned', path: path.resolve(dir),
+    }));
+    const calls = await runDirectoryFlow(['hunt', 'adopted', 1, 'menu', 'rescue', 'adopted', 0, 'exit'], {
+        projects,
+        inspect: ({ options }, choice) => {
+            if (typeof choice !== 'number') return;
+            assert.equal(options[0].label, 'demo project [planned]');
+            assert.notEqual(options[0].hint, options[1].hint);
+        },
+    });
+    assert.deepEqual(calls, [['hunt', projects[1].path], ['rescue', projects[0].path]]);
+});
+
+test('empty and unavailable libraries allow back or manual entry without a registry write', async () => {
+    const calls = await runDirectoryFlow(['hunt', 'adopted', 'back', 'adopted', 'enter', 'exit'], { input: 'tests' });
+    assert.deepEqual(calls, [['hunt', path.resolve('tests')]]);
+    assert.deepEqual(await runDirectoryFlow(['rescue', 'adopted', 'cancel', 'back', 'exit'], {
+        projects: new Error('private path'),
+        inspect: ({ message }) => assert.doesNotMatch(message, /private path/),
+    }), []);
+});
+
+test('missing adopted paths use the recovery menu without dispatching a scan', async () => {
+    const projects = [{ name: 'gone', lifecycle: 'paused', path: path.resolve('package.json/missing') }];
+    assert.deepEqual(await runDirectoryFlow(['hunt', 'adopted', 0, 'menu', 'exit'], { projects }), []);
+});
+
+test('files require explicit parent selection and the parent is validated again', async () => {
+    const input = 'tests/fixtures/demo-project/package.json';
+    assert.deepEqual(await runDirectoryFlow(['rescue', 'enter', 'cancel', 'back', 'exit'], { input }), []);
+    assert.deepEqual(await runDirectoryFlow(['rescue', 'enter', 'parent', 'exit'], { input }),
+        [['rescue', path.resolve('tests/fixtures/demo-project')]]);
+    assert.deepEqual(await runDirectoryFlow(['stray', 'enter', 'parent', 'menu', 'exit'], { input }), []);
+});
+
+test('single-project discovery switches actions, scans only on request or goes back', async () => {
+    const input = 'tests/fixtures/demo-project';
+    for (const action of ['hunt', 'rescue']) {
+        assert.deepEqual(await runDirectoryFlow(['stray', 'enter', action, 'exit'], { input }),
+            [[action, path.resolve(input)]]);
+    }
+    assert.deepEqual(await runDirectoryFlow(['stray', 'enter', 'scan', 'exit'], { input }),
+        [['stray', path.resolve(input), { promptToSave: true, scanConfirmed: true }]]);
+    assert.deepEqual(await runDirectoryFlow(['stray', 'enter', 'choose', 'back', 'exit'], { input }), []);
+});
+
+test('results switch between Hunt and Rescue on the same directory until another is chosen', async () => {
+    const dir = path.resolve('tests');
+    const calls = await runDirectoryFlow([
+        'hunt', 'enter', 'rescue', 'hunt', 'another', 'current', 'rescue', 'another', 'enter', 'cancel', 'exit',
+    ], { input: 'tests' });
+    assert.deepEqual(calls, [
+        ['hunt', dir], ['rescue', dir], ['hunt', dir], ['hunt', process.cwd()],
+        ['rescue', process.cwd()], ['rescue', dir],
+    ]);
+});
+
+test('Stray results offer both actions using the selected discovery row without rescanning', async () => {
+    const directory = path.resolve('tests/fixtures/demo-project');
+    const discovered = [{ name: '\x1b[31mdemo\nproject', directory }];
+    for (const action of ['hunt', 'rescue']) {
+        const calls = await runDirectoryFlow([
+            'stray', 'enter', action, 'back', action, 0, 'exit',
+        ], {
+            input: 'tests/fixtures',
+            discovered,
+            inspect: ({ options }, choice) => {
+                if (choice === 0) assert.equal(options[0].label, 'demo project');
+            },
+        });
+        assert.equal(calls.length, 2);
+        assert.equal(calls[0][0], 'stray');
+        assert.deepEqual(calls[1], [action, directory]);
+    }
+});
+
+test('empty discovery offers another scan without project actions', async () => {
+    const calls = await runDirectoryFlow(['stray', 'enter', 'another', 'back', 'exit'], {
+        input: 'tests/fixtures',
+        inspect: ({ options }, choice) => {
+            if (choice === 'another') assert.deepEqual(options.map(({ value }) => value), ['another', 'menu', 'exit']);
+        },
+    });
+    assert.equal(calls.length, 1);
+});
+
+test('cancelled discovery goes straight back to the main menu', async () => {
+    const calls = await runDirectoryFlow(['stray', 'enter', 'exit'], {
+        input: 'tests/fixtures', discovered: null,
+        inspect: ({ options }, choice) => {
+            if (choice === 'exit') assert.ok(options.some(({ value }) => value === 'stray'));
+        },
+    });
+    assert.equal(calls.length, 1);
+});
+
+test('a stale discovery selection offers recovery and retries with the original path', async () => {
+    const directory = path.resolve('tests/fixtures/missing-project');
+    const initialValues = [];
+    const calls = await runDirectoryFlow(['stray', 'enter', 'hunt', 0, 'retry', 'exit'], {
+        discovered: [{ name: 'gone', directory }],
+        input: ({ initialValue }) => {
+            initialValues.push(initialValue);
+            return 'tests/fixtures';
+        },
+        inspect: ({ message, options }, choice) => {
+            if (choice !== 'retry') return;
+            assert.match(message, /Directory not found/);
+            assert.deepEqual(options.map(({ value }) => value), ['retry', 'choose', 'menu', 'exit']);
+        },
+    });
+    assert.deepEqual(initialValues, [undefined, directory]);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], ['hunt', path.resolve('tests/fixtures')]);
+});
+
+test('menu validation stops at a linked ancestor before accessing its descendants', () => {
+    const link = path.resolve('linked');
+    const visited = [];
+    const issue = directoryIssue(path.join(link, 'project'), {
+        lstatSync(component) {
+            visited.push(component);
+            return { isSymbolicLink: () => component === link };
+        },
+    });
+    assert.match(issue, /link/);
+    assert.equal(visited.at(-1), link);
+});
+
+test('leaving stale project recovery does not retry or scan a fallback directory', async () => {
+    for (const sequence of [['choose', 'back', 'exit'], ['cancel', 'back', 'exit'], ['menu', 'exit'], ['exit']]) {
+        const calls = await runDirectoryFlow(['stray', 'enter', 'rescue', 0, ...sequence], {
+            discovered: [{ name: 'gone', directory: path.resolve('tests/fixtures/missing-project') }],
+            input: 'tests/fixtures',
+        });
+        assert.equal(calls.length, 1);
+    }
 });

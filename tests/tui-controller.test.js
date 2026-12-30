@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { renderToString } from 'ink';
 import stringWidth from 'string-width';
 
 import { createTuiController } from '../lib/ui/controller.js';
 import { isNarrowTerminal } from '../lib/ui/layout.js';
 import { createTheme } from '../lib/ui/theme.js';
 import {
+    DetailScreen,
     handleTuiInput,
     Header,
     LibraryFooter,
     LibraryScreen,
+    ManageScreen,
     NotesScreen,
     ProjectOverview,
     RescueScreen,
@@ -166,6 +169,113 @@ test('controller filters projects and handles the empty search state', async () 
     assert.match(renderedText(LibraryScreen({ state: controller.getState(), theme, width: 40 })), /No projects match this search/);
 });
 
+test('archive filter cycles per session, retains selection and combines with search and refresh', async () => {
+    const projects = [
+        makeProject({ lifecycle: 'archived', tags: ['api'] }),
+        makeProject({ id: 'two', name: 'blog', path: '/blog', lifecycle: 'completed', tags: ['api'] }),
+        makeProject({ id: 'three', name: 'shop', path: '/shop', lifecycle: 'paused' }),
+    ];
+    const original = structuredClone(projects);
+    const controller = createTuiController(makeServices(projects));
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    const ids = () => controller.getState().visibleProjects.map((entry) => entry.id);
+    const render = () => renderToString(LibraryScreen({ state: controller.getState(), theme, width: 24 }), { columns: 24 });
+    await controller.loadLibrary();
+    assert.match(render(), /All projects +3\/3/);
+    const footer = renderToString(LibraryFooter({ state: controller.getState(), theme, width: 78 }), { columns: 78 });
+    assert.match(footer, /a filter.*q quit/);
+    controller.moveSelection(1);
+    press('a');
+    assert.deepEqual(ids(), ['two', 'three']);
+    assert.equal(controller.getState().selectedIndex, 0);
+    assert.match(render(), /Archived hidden +2\/3/);
+    press('/');
+    for (const letter of 'api') press(letter);
+    assert.equal(controller.getState().query, 'api');
+    assert.deepEqual(ids(), ['two']);
+    press('', { return: true });
+    press('a');
+    await controller.refresh();
+    assert.deepEqual(ids(), ['one']);
+    assert.equal(controller.getState().query, 'api');
+    assert.match(render(), /Archived only +1\/3/);
+    press('/');
+    press('z');
+    assert.deepEqual(ids(), []);
+    assert.ok(render().split('\n').every((line) => stringWidth(line) <= 24));
+    press('', { escape: true });
+    assert.deepEqual(ids(), ['one']);
+    await controller.openSelected();
+    press('a');
+    controller.back();
+    assert.deepEqual(ids(), ['one']);
+    press('a');
+    assert.deepEqual(ids(), ['one', 'two', 'three']);
+    press('a');
+    const nextSession = createTuiController(makeServices(projects));
+    await nextSession.loadLibrary();
+    assert.deepEqual(nextSession.getState().visibleProjects, original);
+    assert.deepEqual(projects, original);
+});
+
+test('archive filter ignores late reports and handles archive, restore and removal leaving the view empty', async () => {
+    let projects = [makeProject({ lifecycle: 'paused' })];
+    const pending = deferred();
+    const controller = createTuiController(makeServices(projects, {
+        listProjects: () => projects,
+        loadProjectReport: () => pending.promise,
+        changeLifecycle(entry, lifecycle) {
+            projects = [{ ...entry, lifecycle }];
+            return projects;
+        },
+        removeConfirmedProject: () => [makeProject({ id: 'other', lifecycle: 'archived' })],
+    }));
+    const render = () => renderedText(LibraryScreen({ state: controller.getState(), theme, width: 80 }));
+    const confirm = () => {
+        controller.moveManage(1);
+        controller.selectManage();
+    };
+    await controller.loadLibrary();
+    const loading = controller.loadSelectedOverview();
+    controller.cycleArchiveFilter();
+    controller.cycleArchiveFilter();
+    pending.resolve(makeReport(projects[0]));
+    await loading;
+    assert.equal(controller.getState().detail, null);
+    assert.match(render(), /No archived projects/);
+    assert.doesNotMatch(renderedText(LibraryFooter({ state: controller.getState(), theme, width: 78 })), /Enter details/);
+    controller.cycleArchiveFilter();
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showManage();
+    controller.selectManage();
+    confirm();
+    assert.equal(controller.getState().screen, 'library');
+    assert.equal(controller.getState().selectedIndex, 0);
+    assert.match(render(), /All projects are archived/);
+    assert.doesNotMatch(render(), /catnip adopt/);
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showManage();
+    controller.selectManage();
+    controller.selectManage();
+    confirm();
+    assert.equal(controller.getState().screen, 'library');
+    assert.equal(projects[0].lifecycle, 'planned');
+    assert.match(render(), /No archived projects/);
+    controller.cycleArchiveFilter();
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showManage();
+    controller.moveManage(1);
+    controller.selectManage();
+    confirm();
+    assert.match(render(), /All projects are archived/);
+    assert.equal(controller.getState().visibleProjects.length, 0);
+    controller.cycleArchiveFilter();
+    assert.equal(controller.getState().visibleProjects[0].id, 'other');
+});
+
 test('Escape clears an active query, restores all projects, and exits search mode', async () => {
     const projects = [
         makeProject(),
@@ -228,6 +338,88 @@ test('project report failures keep the selected project and offer a retry', asyn
     assert.equal(state.visibleProjects[state.selectedIndex].id, project.id);
     assert.match(state.error, /project scan failed/);
     assert.match(renderedText(ProjectOverview({ state, theme, width: 60 })), /Press R to retry/);
+});
+
+test('F09-R02 refresh cannot redirect notes to the next visible project', async () => {
+    const first = makeProject();
+    const other = makeProject({ id: 'two', path: '/two' });
+    let projects = [first, other];
+    const controller = createTuiController(makeServices(projects, { listProjects: () => projects }));
+    await controller.loadLibrary();
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showNotes();
+    projects = [{ ...first, lifecycle: 'archived' }, other];
+    await controller.refresh();
+    const state = controller.getState();
+    assert.equal(state.screen, 'library');
+    assert.equal(state.detail, null);
+    assert.match(state.libraryMessage, /hidden/i);
+    assert.deepEqual(state.visibleProjects, [other]);
+    controller.back();
+    assert.equal(controller.getState().screen, 'library');
+});
+
+test('F09-R02 refresh follows the open ID across reordering and leaves notes on removal', async () => {
+    const first = makeProject();
+    const second = makeProject({ id: 'two', path: '/two' });
+    let projects = [first, second];
+    const controller = createTuiController(makeServices(projects, { listProjects: () => projects }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showNotes();
+    projects = [second, first];
+    await controller.refresh(true);
+    assert.equal(controller.getState().selectedIndex, 1);
+    assert.equal(controller.getState().detail.project.id, first.id);
+    assert.equal(controller.getState().screen, 'notes');
+    projects = [second];
+    await controller.refresh(true);
+    assert.equal(controller.getState().screen, 'library');
+    assert.equal(controller.getState().selectedIndex, 0);
+    assert.match(controller.getState().libraryMessage, /no longer in the library/);
+});
+
+test('F09-R03 saving a note that leaves the view cannot open Manage for the next project', async () => {
+    const first = makeProject();
+    const other = makeProject({ id: 'two', path: '/two' });
+    const controller = createTuiController(makeServices([first, other], {
+        saveNote: (entry, text) => ({ ...entry, lifecycle: 'archived', notes: [{ text }] }),
+    }));
+    await controller.loadLibrary();
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showNotes();
+    controller.beginNote();
+    controller.appendNote('Draft');
+    await controller.saveNote();
+    const state = controller.getState();
+    assert.equal(state.screen, 'library');
+    assert.equal(state.noteEditing, false);
+    assert.equal(state.noteDraft, '');
+    assert.equal(state.projects[0].notes[0].text, 'Draft');
+    assert.deepEqual(state.visibleProjects, [other]);
+    controller.back();
+    controller.showManage();
+    assert.equal(controller.getState().screen, 'library');
+});
+
+test('F09-R04 refresh clears obsolete archive notices', async () => {
+    const project = makeProject();
+    const controller = createTuiController(makeServices([project], {
+        changeLifecycle: (entry, lifecycle) => [{ ...entry, lifecycle }],
+    }));
+    await controller.loadLibrary();
+    controller.cycleArchiveFilter();
+    await controller.openSelected();
+    controller.showManage();
+    controller.selectManage();
+    controller.moveManage(1);
+    controller.selectManage();
+    assert.match(controller.getState().libraryMessage, /archived/);
+    await controller.refresh();
+    assert.deepEqual(controller.getState().visibleProjects, [project]);
+    assert.equal(controller.getState().libraryMessage, null);
 });
 
 test('refresh preserves the current screen and reloads the selected project', async () => {
@@ -413,6 +605,25 @@ test('task and note back guidance matches navigation from overview and rescue', 
     }
 });
 
+test('a late Rescue response keeps the note saved while the report was loading', async () => {
+    const project = makeProject();
+    const pending = deferred();
+    const controller = createTuiController(makeServices([project], {
+        rescue: () => pending.promise,
+        saveNote: (entry, text) => ({ ...entry, notes: [{ id: 'new', text }] }),
+    }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    const rescue = controller.rescueSelected();
+    controller.showNotes();
+    controller.beginNote();
+    controller.appendNote('New reminder');
+    await controller.saveNote();
+    pending.resolve(makeReport(project));
+    await rescue;
+    assert.equal(controller.getState().rescueReport.data.latestNote.text, 'New reminder');
+});
+
 test('rescue view explains loading and missing report states', () => {
     assert.match(renderedText(RescueScreen({ state: { rescueLoading: true }, theme, width: 40 })), /Preparing rescue report/);
     assert.match(renderedText(RescueScreen({ state: {}, theme, width: 40 })), /No rescue report is available/);
@@ -485,4 +696,286 @@ test('TUI heading keeps semantic Ink styling through sanitization', () => {
 
     const plainHeader = Header({ theme: { colors: { heading: undefined } }, width: 40 });
     assert.equal(TuiText(plainHeader.props).props.color, undefined);
+});
+
+test('Manage previews the selected registry entry without changing projects or launching an editor', async () => {
+    const projects = [makeProject(), makeProject({
+        id: 'two', path: '/second', priority: 'high', tags: ['web', 'api'], notes: [{ text: 'private note' }],
+    })];
+    const original = structuredClone(projects);
+    const controller = createTuiController(makeServices(projects, {
+        openEditor: () => assert.fail('Unexpected editor launch'),
+        saveNote: () => assert.fail('Unexpected note write'),
+    }));
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    const render = () => renderedText(ManageScreen({ state: controller.getState(), theme, width: 80 }));
+    await controller.loadLibrary();
+    press('m');
+    assert.equal(controller.getState().screen, 'library');
+    controller.moveSelection(1);
+    await controller.openSelected();
+    assert.match(renderedText(DetailScreen({ state: controller.getState(), theme, width: 100 })), /m manage/);
+    press('m');
+    assert.equal(controller.getState().screen, 'manage');
+    assert.equal(controller.getState().manageId, 'two');
+    const text = render();
+    for (const value of ['/second', 'high', 'web, api', 'Notes     1', '❯ Archive project']) {
+        assert.ok(text.includes(value), value);
+    }
+    assert.doesNotMatch(text, /private note/);
+    press('', { return: true });
+    assert.match(render(), /❯ Cancel/);
+    press('', { return: true });
+    press('', { downArrow: true });
+    assert.match(render(), /❯ Remove from library/);
+    for (const input of ['o', 'h', 'r', 's', 'R', 'm']) press(input);
+    press('', { return: true });
+    assert.match(render(), /❯ Keep project/);
+    assert.match(render(), /Permanently removes 1 note and saved metadata/);
+    assert.doesNotMatch(render(), /private note/);
+    press('', { return: true });
+    assert.match(render(), /❯ Remove from library/);
+    press('', { return: true });
+    press('', { downArrow: true });
+    press('', { escape: true });
+    assert.match(render(), /❯ Remove from library/);
+    press('', { downArrow: true });
+    press('', { downArrow: true });
+    assert.match(render(), /❯ Back/);
+    press('', { return: true });
+    assert.equal(controller.getState().screen, 'detail');
+    assert.equal(controller.getState().selectedIndex, 1);
+    press('m');
+    assert.equal(controller.getState().manageIndex, 0);
+    press('', { escape: true });
+    press('', { escape: true });
+    assert.equal(controller.getState().screen, 'library');
+    assert.deepEqual(projects, original);
+});
+
+test('Manage works after a failed report and preserves the error on return', async () => {
+    const project = makeProject({
+        lifecycle: 'archived', name: '\x1b[31mold-blog', tags: [], priority: 'low',
+        notes: [{ text: 'Draft ready' }],
+    });
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport: () => { throw new Error('Missing directory'); },
+    }));
+    await controller.loadLibrary();
+    await controller.loadSelectedOverview();
+    assert.match(renderedText(WideDashboard({ state: controller.getState(), theme, width: 80 })), /LAST SCRATCH: Draft ready/);
+    await controller.openSelected();
+    assert.match(renderedText(DetailScreen({ state: controller.getState(), theme, width: 80 })), /m manage/);
+    controller.showManage();
+    const text = renderToString(ManageScreen({ state: controller.getState(), theme, width: 24 }), { columns: 24 });
+    assert.match(text, /Restore project/);
+    assert.match(text, /old-blog/);
+    assert.match(text, /Tags +None/);
+    assert.doesNotMatch(text, /\x1b|Archive project/);
+    assert.ok(text.split('\n').every((line) => stringWidth(line) <= 24));
+    controller.back();
+    assert.equal(controller.getState().error, 'Missing directory');
+    assert.equal(controller.getState().screen, 'detail');
+});
+
+test('Manage does not interrupt a pending overview or change its selection', async () => {
+    const project = makeProject({ lifecycle: 'planned' });
+    const pending = deferred();
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport: () => pending.promise,
+        changeLifecycle: (expected, lifecycle) => [{ ...expected, lifecycle }],
+    }));
+    await controller.loadLibrary();
+    const opening = controller.openSelected();
+    controller.showManage();
+    controller.moveManage(1);
+    controller.moveManage(-1);
+    assert.equal(controller.getState().manageIndex, 0);
+    controller.selectManage();
+    controller.moveManage(1);
+    controller.selectManage();
+    controller.back();
+    pending.resolve(makeReport(project));
+    await opening;
+    assert.equal(controller.getState().detail.project.id, project.id);
+    assert.equal(controller.getState().detail.project.lifecycle, 'archived');
+    assert.equal(controller.getState().screen, 'detail');
+});
+
+test('Manage confirms lifecycle changes and retains the selected ID and search across reordering', async () => {
+    const other = makeProject({ lifecycle: 'planned' });
+    const project = makeProject({ id: 'two', path: '/second', lifecycle: 'paused', notes: [{ text: 'secret' }] });
+    const writes = [];
+    const controller = createTuiController(makeServices([other, project], {
+        changeLifecycle(expected, lifecycle) {
+            writes.push([expected.id, lifecycle]);
+            return [{ ...expected, lifecycle }, other];
+        },
+    }));
+    const press = (key) => handleTuiInput('', { [key]: true }, controller.getState(), controller, assert.fail);
+    const render = () => renderToString(ManageScreen({ state: controller.getState(), theme, width: 24 }), { columns: 24 });
+    await controller.loadLibrary();
+    controller.setQuery('web');
+    controller.moveSelection(1);
+    await controller.openSelected();
+    controller.showManage();
+    press('return');
+    const screen = render();
+    assert.match(screen, /paused → archived/);
+    assert.match(screen, /\/second/);
+    assert.doesNotMatch(screen, /secret/);
+    assert.ok(screen.split('\n').every((line) => stringWidth(line) <= 24));
+    press('downArrow');
+    press('escape');
+    assert.deepEqual(writes, []);
+    press('return');
+    press('downArrow');
+    press('return');
+    assert.match(render(), /Restore project/);
+    assert.equal(controller.getState().selectedIndex, 0);
+    assert.equal(controller.getState().query, 'web');
+    assert.equal(controller.getState().detail.project.lifecycle, 'archived');
+    press('return');
+    assert.match(render(), /planned[\s\S]*in-progress[\s\S]*paused[\s\S]*completed/);
+    press('downArrow');
+    press('downArrow');
+    press('return');
+    assert.match(render(), /❯ Cancel/);
+    press('return');
+    assert.match(render(), /❯ paused/);
+    press('return');
+    press('downArrow');
+    press('return');
+    assert.deepEqual(writes, [['two', 'archived'], ['two', 'paused']]);
+    press('escape');
+    assert.deepEqual(controller.getState().detail.project, project);
+});
+
+test('Manage keeps a missing project visible after failure and Ctrl+C never confirms', async () => {
+    const project = makeProject({ lifecycle: 'planned' });
+    let writes = 0;
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport() { throw new Error('Missing directory'); },
+        changeLifecycle() { writes++; throw new Error('Registry locked'); },
+    }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showManage();
+    controller.selectManage();
+    controller.moveManage(1);
+    let exited = false;
+    handleTuiInput('c', { ctrl: true }, controller.getState(), controller, () => { exited = true; });
+    assert.ok(exited);
+    assert.equal(writes, 0);
+    controller.selectManage();
+    const state = controller.getState();
+    assert.equal(writes, 1);
+    assert.match(renderedText(ManageScreen({ state, theme, width: 80 })), /Registry locked/);
+    assert.deepEqual(state.visibleProjects, [project]);
+    assert.equal(state.error, 'Missing directory');
+});
+
+test('a changed library selection cannot redirect a pending removal', async () => {
+    const first = makeProject();
+    const second = makeProject({ id: 'two', path: '/second' });
+    let projects = [first, second];
+    let attempts = 0;
+    const controller = createTuiController(makeServices(projects, {
+        listProjects: () => projects,
+        removeConfirmedProject() { attempts++; return []; },
+    }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showManage();
+    controller.moveManage(1);
+    controller.selectManage();
+    controller.moveManage(1);
+    projects = [second];
+    await controller.loadLibrary();
+    controller.selectManage();
+    assert.equal(attempts, 0);
+    assert.deepEqual(controller.getState().visibleProjects, [second]);
+    controller.back();
+    controller.back();
+    controller.back();
+    assert.equal(controller.getState().screen, 'library');
+});
+
+test('Remove confirms by ID, preserves filtered selection and ignores late reports', async () => {
+    const first = makeProject();
+    const second = makeProject({ id: 'two', path: '/second', notes: [{ text: 'a' }, { text: 'b' }] });
+    const hidden = makeProject({ id: 'three', tags: [], path: '/other' });
+    const pending = deferred();
+    const removed = [];
+    const controller = createTuiController(makeServices([first, second, hidden], {
+        loadProjectReport: () => pending.promise,
+        removeConfirmedProject(entry) {
+            removed.push(entry.id);
+            return [first, hidden];
+        },
+    }));
+    const press = (key) => handleTuiInput('', { [key]: true }, controller.getState(), controller, assert.fail);
+    await controller.loadLibrary();
+    controller.setQuery('web');
+    controller.moveSelection(1);
+    const opening = controller.openSelected();
+    controller.showManage();
+    press('downArrow');
+    press('return');
+    const text = renderToString(ManageScreen({ state: controller.getState(), theme, width: 24 }), { columns: 24 });
+    assert.ok(text.split('\n').every((line) => stringWidth(line) <= 24));
+    assert.match(text, /\/second/);
+    assert.match(text.replace(/\s+/g, ' '), /2 notes and saved metadata. Project files stay on disk/);
+    press('downArrow');
+    let exited = false;
+    handleTuiInput('c', { ctrl: true }, controller.getState(), controller, () => { exited = true; });
+    assert.ok(exited);
+    assert.deepEqual(removed, []);
+    press('return');
+    pending.resolve(makeReport(second));
+    await opening;
+    const state = controller.getState();
+    assert.deepEqual(removed, ['two']);
+    assert.equal(state.screen, 'library');
+    assert.equal(state.detail, null);
+    assert.equal(state.selectedIndex, 0);
+    assert.equal(state.query, 'web');
+    assert.deepEqual(state.visibleProjects, [first]);
+    assert.deepEqual(state.projects, [first, hidden]);
+    press('escape');
+    assert.equal(controller.getState().screen, 'library');
+});
+
+test('Remove keeps a missing entry on write failure and clears the last project after retry', async () => {
+    const project = makeProject({ lifecycle: 'archived' });
+    let attempts = 0;
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport() { throw new Error('Missing folder'); },
+        removeConfirmedProject() {
+            if (++attempts === 1) throw new Error('Registry locked');
+            return [];
+        },
+    }));
+    await controller.loadLibrary();
+    controller.setQuery('web');
+    await controller.openSelected();
+    controller.showManage();
+    controller.moveManage(1);
+    const confirm = () => {
+        controller.selectManage();
+        controller.moveManage(1);
+        controller.selectManage();
+    };
+    confirm();
+    assert.match(controller.getState().manageMessage, /Registry locked/);
+    assert.deepEqual(controller.getState().projects, [project]);
+    confirm();
+    const state = controller.getState();
+    assert.equal(state.error, null);
+    assert.equal(state.query, '');
+    assert.deepEqual(state.projects, []);
+    assert.match(renderedText(LibraryScreen({ state, theme, width: 80 })), /No adopted projects yet/);
+    const footer = renderToString(LibraryFooter({ state, theme, width: 80 }));
+    assert.match(footer, /R refresh/);
+    assert.doesNotMatch(footer, /Enter open|Enter details/);
 });

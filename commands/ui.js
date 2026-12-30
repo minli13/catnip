@@ -2,17 +2,18 @@ import React from 'react';
 import { render } from 'ink';
 
 import { pounceAction } from './pounce.js';
-import { listProjects } from '../lib/registry.js';
-import { updateProject } from '../lib/registry.js';
+import { addNote, editNote, removeConfirmedNote } from '../lib/notes.js';
+import { changeLifecycle, listProjects, removeConfirmedProject } from '../lib/registry.js';
 import { readSettings } from '../lib/settings.js';
 import { buildRescueReport } from '../lib/rescue.js';
 import { isInteractiveTerminal } from '../lib/ui/terminal.js';
 import { TuiApp } from '../lib/ui/app.js';
-import crypto from 'node:crypto';
 
 export function createUiServices() {
     return {
         listProjects: () => listProjects(),
+        changeLifecycle,
+        removeConfirmedProject,
         loadProjectReport: (projectPath) => buildRescueReport(projectPath),
         rescue: (projectPath) => buildRescueReport(projectPath),
         openEditor: (projectPath) => {
@@ -21,9 +22,9 @@ export function createUiServices() {
             return child;
         },
         readSettings,
-        saveNote: (project, text) => updateProject(project.id, {
-            notes: [...project.notes, { id: crypto.randomUUID(), createdAt: new Date().toISOString(), text, next: null }],
-        }),
+        saveNote: (project, text, next = null, registryPath) => addNote(project, { text, next }, { registryPath }),
+        editNote,
+        removeNote: removeConfirmedNote,
     };
 }
 

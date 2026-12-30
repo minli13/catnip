@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -10,8 +10,124 @@ import { pounceAction } from '../commands/pounce.js';
 import { rescueAction } from '../commands/rescue.js';
 import { scratchAction } from '../commands/scratch.js';
 import { statsAction } from '../commands/stats.js';
-import { readRegistry } from '../lib/registry.js';
+import { createUiServices } from '../commands/ui.js';
+import { changeLifecycle, listProjects, readRegistry, removeConfirmedProject } from '../lib/registry.js';
+import { withJsonFileLock } from '../lib/storage.js';
+import { createTuiController } from '../lib/ui/controller.js';
+import { handleTuiInput } from '../lib/ui/app.js';
 import { writeSettings } from '../lib/settings.js';
+
+test('F09-R01 dashboard append after rejected removal preserves concurrent notes', async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-append-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const registryPath = path.join(root, 'registry.json');
+    const project = adoptAction(root, { registryPath });
+    const services = createUiServices();
+    const controller = createTuiController({
+        listProjects: () => listProjects({}, registryPath),
+        loadProjectReport: () => ({ command: 'rescue', data: { tasks: { items: [] } } }),
+        removeConfirmedProject: (entry) => services.removeConfirmedProject(entry, registryPath),
+        saveNote: (entry, text, next) => services.saveNote(entry, text, next, registryPath),
+    });
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showManage();
+    controller.moveManage(1);
+    controller.selectManage();
+    const concurrent = scratchAction(project.id, { note: 'Concurrent', next: 'Review', registryPath });
+    controller.moveManage(1);
+    controller.selectManage();
+    assert.match(controller.getState().manageMessage, /entry changed/);
+    controller.back();
+    controller.showNotes();
+    controller.beginNote();
+    controller.appendNote('Dashboard');
+    await controller.saveNote();
+    const notes = readRegistry(registryPath).projects[0].notes;
+    assert.deepEqual(notes.map((note) => note.text), ['Concurrent', 'Dashboard']);
+    assert.deepEqual(notes[0], concurrent);
+    assert.deepEqual(controller.getState().detail.project.notes, notes);
+    const current = readRegistry(registryPath).projects[0];
+    removeConfirmedProject(current, registryPath);
+    const replacement = adoptAction(root, { registryPath, name: current.id });
+    controller.beginNote();
+    controller.appendNote('Keep this draft');
+    await controller.saveNote();
+    assert.match(controller.getState().error, /entry changed/);
+    assert.equal(controller.getState().noteDraft, 'Keep this draft');
+    assert.deepEqual(readRegistry(registryPath).projects, [replacement]);
+});
+
+test('dashboard management round-trips a schema-v1 library and rejects busy and stale removals', async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-manage-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const registryPath = path.join(root, 'registry.json');
+    const source = path.join(root, 'project');
+    await mkdir(source);
+    await writeFile(path.join(source, 'README.md'), 'Project contents');
+    const project = {
+        id: 'target', path: source, name: 'weather', lifecycle: 'paused',
+        tags: ['web'], favorite: true, priority: 'high', adoptedAt: '2026-12-16T00:00:00Z',
+        notes: [{ id: 'note', createdAt: '2026-12-16T00:00:00Z', text: 'Draft', next: 'Review' }],
+        summary: { languages: ['JavaScript'], taskCounts: { TODO: 1 } },
+    };
+    const other = { ...project, id: 'other', path: path.join(root, 'missing'), notes: [] };
+    const original = JSON.stringify({ schemaVersion: 1, projects: [other, project] });
+    await writeFile(registryPath, original);
+    const controller = createTuiController({
+        listProjects: () => listProjects({}, registryPath),
+        loadProjectReport() { throw new Error('Report unavailable'); },
+        changeLifecycle: (entry, status) => changeLifecycle(entry, status, registryPath),
+        removeConfirmedProject: (entry) => removeConfirmedProject(entry, registryPath),
+    });
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail, true);
+    const enter = () => press('', { return: true });
+    const down = () => press('', { downArrow: true });
+    const escape = () => press('', { escape: true });
+    const confirm = () => { down(); enter(); };
+    await controller.loadLibrary();
+    down();
+    await enter();
+    press('m');
+    enter();
+    enter();
+    assert.equal(await readFile(registryPath, 'utf8'), original);
+    enter();
+    confirm();
+    assert.deepEqual(readRegistry(registryPath).projects, [other, { ...project, lifecycle: 'archived' }]);
+    enter();
+    down();
+    down();
+    enter();
+    confirm();
+    assert.deepEqual(readRegistry(registryPath), JSON.parse(original));
+
+    down();
+    enter();
+    const before = await readFile(registryPath);
+    withJsonFileLock(registryPath, confirm);
+    assert.match(controller.getState().manageMessage, /Storage is busy/);
+    assert.deepEqual(await readFile(registryPath), before);
+    enter();
+    scratchAction(project.id, { note: 'Concurrent edit', registryPath });
+    const changed = await readFile(registryPath);
+    confirm();
+    assert.match(controller.getState().manageMessage, /entry changed/);
+    assert.deepEqual(await readFile(registryPath), changed);
+    escape();
+    escape();
+    await press('R');
+    await enter();
+    press('m');
+    down();
+    enter();
+    assert.equal(controller.getState().expectedProject.notes.length, 2);
+    confirm();
+    assert.deepEqual(controller.getState().visibleProjects, [other]);
+    assert.deepEqual(readRegistry(registryPath), { schemaVersion: 1, projects: [other] });
+    assert.deepEqual(await readdir(source), ['README.md']);
+    assert.equal(await readFile(path.join(source, 'README.md'), 'utf8'), 'Project contents');
+});
 
 test('forget requires explicit confirmation and preserves notes on cancellation', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'catnip-confirm-'));
@@ -33,6 +149,17 @@ test('forget requires explicit confirmation and preserves notes on cancellation'
             assert.equal(result, null);
             assert.deepEqual(readRegistry(registryPath), before);
         }
+        const stale = await denForgetAction(id, options, { confirm: async ({ message, initialValue }) => {
+            assert.equal(initialValue, false);
+            assert.ok(message.includes(before.projects[0].path));
+            assert.match(message, /1 note and saved metadata/);
+            scratchAction(id, { note: 'New note', registryPath });
+            return true;
+        } });
+        assert.equal(stale, null);
+        assert.equal(process.exitCode, 2);
+        assert.equal(readRegistry(registryPath).projects[0].notes.length, 2);
+        process.exitCode = previousExitCode;
         const removed = await denForgetAction(id, options, { confirm: async () => true });
         assert.equal(removed.id, id);
         assert.equal(readRegistry(registryPath).projects.length, 0);
@@ -94,7 +221,8 @@ test('project-manager commands adopt, edit, note, list, stats, pounce, and forge
         assert.equal(spawnCall.options.cwd, project.path);
         assert.equal(spawnCall.options.shell, false);
 
-        denForgetAction(project.id, { yes: true, registryPath });
+        const forgotten = await denForgetAction(project.id, { yes: true, interactive: false, registryPath });
+        assert.equal(forgotten.id, project.id);
         assert.equal(readRegistry(registryPath).projects.length, 0);
         assert.equal((await stat(projectPath)).isDirectory(), true);
     } finally {

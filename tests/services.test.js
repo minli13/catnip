@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import { readConfig, resetProjectsRoot, writeConfig } from '../lib/config.js';
 import { sanitizeText } from '../lib/output.js';
 import { reportFatalError } from '../lib/cli.js';
 import { inspectProject } from '../lib/intelligence.js';
+import { directoryIssue } from '../lib/ui/directory.js';
 
 const fixtureRoot = path.resolve('tests/fixtures');
 const displayEnvironmentKeys = ['NO_COLOR', 'FORCE_COLOR', 'CATNIP_COLOR', 'CATNIP_PLAIN'];
@@ -242,6 +243,44 @@ test('interactive stray cancellation leaves configuration unchanged', async () =
     }
 });
 
+test('Stray saves an empty root only after confirmation', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-empty-root-'));
+    const writes = [];
+    try {
+        for (const answer of ['cancel', false, true]) {
+            const results = await strayAction(root, {
+                interactive: true, config: {}, promptToSave: true, returnProjects: true,
+                prompts: { confirm: () => answer, isCancel: (value) => value === 'cancel' },
+                writeConfig: (value) => writes.push(value),
+            });
+            assert.deepEqual(results, answer === 'cancel' ? undefined : []);
+            assert.deepEqual(writes, answer === true ? [{ projectsRoot: root }] : []);
+        }
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test('menu directory validation rejects intermediate symlinks and Windows junctions', async (t) => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'catnip-linked-root-')));
+    try {
+        const target = path.join(root, 'target');
+        const link = path.join(root, 'link');
+        await mkdir(path.join(target, 'child'), { recursive: true });
+        try {
+            await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+        } catch (error) {
+            if (error.code !== 'EPERM') throw error;
+            return t.skip('Directory link creation is not permitted');
+        }
+        assert.equal(directoryIssue(path.join(target, 'child')), undefined);
+        assert.match(directoryIssue(link), /link/);
+        assert.match(directoryIssue(path.join(link, 'child')), /link/);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
 test('interactive stray selection persists the chosen projects root', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'catnip-stray-save-'));
     const configPath = path.join(root, 'config.json');
@@ -258,6 +297,13 @@ test('interactive stray selection persists the chosen projects root', async () =
         await writeFile(path.join(projectsRoot, 'project', 'package.json'), '{}');
         await strayAction(undefined, { interactive: true, configPath, prompts });
         assert.deepEqual(readConfig(configPath), { projectsRoot: path.resolve(projectsRoot) });
+
+        const menuConfig = path.join(root, 'menu.json');
+        const options = { interactive: true, configPath: menuConfig, promptToSave: true };
+        await strayAction(projectsRoot, { ...options, prompts: { ...prompts, confirm: () => false } });
+        assert.deepEqual(readConfig(menuConfig), {});
+        await strayAction(projectsRoot, { ...options, prompts });
+        assert.deepEqual(readConfig(menuConfig), { projectsRoot: path.resolve(projectsRoot) });
     } finally {
         await rm(root, { recursive: true, force: true });
     }
@@ -282,6 +328,13 @@ test('interactive stray rescue runs the selected project', async () => {
             rescue: async (directory) => { rescuedPath = directory; },
         });
         assert.equal(rescuedPath, path.join(root, 'project'));
+        const results = await strayAction(root, {
+            interactive: true,
+            config: {},
+            returnProjects: true,
+            prompts: { select: () => assert.fail('The welcome menu owns the next prompt') },
+        });
+        assert.deepEqual(results.map(({ directory }) => directory), [rescuedPath]);
     } finally {
         await rm(root, { recursive: true, force: true });
     }

@@ -37,6 +37,8 @@ The first command lists projects inactive for at least 31 days. Use `--days 0` t
 
 If you omit the folder, `stray` uses a valid saved directory or asks you to choose one in an interactive terminal. It never silently scans the current directory.
 
+Run `catnip` without arguments to use the welcome menu. Choose a discovered project to hunt for tasks or open a rescue report. You can switch between the two without retyping the path, or correct an unavailable path and try again.
+
 | Command | What it does |
 | --- | --- |
 | `stray` | Find projects by time since last activity |
@@ -44,7 +46,7 @@ If you omit the folder, `stray` uses a valid saved directory or asks you to choo
 | `rescue` | Summarize a project and suggest a next step |
 | `adopt` | Add a project to your local library |
 | `den` | List and filter your projects |
-| `scratch` | Save or read notes and next actions |
+| `scratch` | Add, list, edit or remove notes and next actions |
 | `pounce` | Open a project in your configured editor |
 | `stats` | See activity and task counts across your library |
 | `config` | Manage settings and editor preferences |
@@ -63,6 +65,12 @@ Use **↑** and **↓** to browse projects. Press **Enter** for details, then **
 
 ![The dashboard switches from weather-app to coffee-shop, opens its task list, and shows a rescue report with the latest note.](https://raw.githubusercontent.com/minli13/catnip/main/demos/assets/dashboard.gif)
 
+### Manage your library
+
+Press **m** in project details to archive a project or restore it to a status you choose. Archiving keeps your notes and settings. In the library, press **a** to cycle through all projects, hide archived projects, or show only archived projects. Each session starts with all projects visible.
+
+**Remove from library** permanently removes the project's Catnip notes and saved metadata. Your project files stay on disk. The confirmation defaults to **Keep project**. Press **Esc** to go back without removing anything.
+
 ## Remember where you left off
 
 Before you close your editor, leave a note about what works and what to try next.
@@ -76,6 +84,21 @@ catnip scratch coffee-shop --list
 ![Catnip registers coffee-shop, saves a note, lists the library, and recalls the next action to test discounts.](https://raw.githubusercontent.com/minli13/catnip/main/demos/assets/project-manager.gif)
 
 Use a unique project name or the ID shown by `catnip den`. If two projects share a name, use the ID.
+
+### Edit or remove a note
+
+Press **s** from the dashboard overview or Rescue. Select a note with **↑** or **↓**, then press **e** to edit or **d** to review removal. Use **n** for a new note. **Tab** switches fields, **Enter** saves, and **Esc** goes back. Empty the next action to clear it.
+
+For the CLI, copy the full note ID from the first command and replace `NOTE_ID` below.
+
+```bash
+catnip scratch coffee-shop --list --show-ids
+catnip scratch coffee-shop --edit NOTE_ID --note "Cart totals verified"
+catnip scratch coffee-shop --edit NOTE_ID --clear-next
+catnip scratch coffee-shop --remove NOTE_ID
+```
+
+Removal is permanent and defaults to **Keep note**. Editing an older note keeps it in its original position. If a note changes elsewhere while you edit, the dashboard keeps your draft in memory until you save, discard or exit.
 
 To reopen the project, configure your editor once. Replace `code` with your editor’s command.
 

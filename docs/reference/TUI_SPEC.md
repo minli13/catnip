@@ -33,22 +33,40 @@ The mockup below is the wide-screen reference. The following contract makes its 
 
 | Screen | Required content | Primary navigation |
 |---|---|---|
-| Library | Search query, project list, selected project, lifecycle/favorite cues, empty state when no projects are registered | `↑`/`↓` select, `/` search, `Enter` open, `R` refresh, `?` help |
-| Project overview | Full path, activity/source, lifecycle, Git state, stack, README/tests/docs presence, task count/examples, latest scratch note/next action | `h` tasks, `r` rescue, `o` editor, `s` notes, `Esc` library |
+| Library | Search query, archive filter, visible/total count, selected project, lifecycle/favorite cues, empty or filtered-out guidance | `↑`/`↓` select, `/` search, `a` filter, `Enter` open, `R` refresh, `?` help |
+| Project overview | Full path, activity/source, lifecycle, Git state, stack, README/tests/docs presence, task count/examples, latest scratch note/next action | `h` tasks, `r` rescue, `o` editor, `s` notes, `m` manage even during loading or after a scan error, `Esc` library |
+| Manage project | Saved name, path, lifecycle, note count, tags and priority. Archive, restore or remove even if the folder is missing. | ↑/↓ select, Enter choose, `Esc` return to overview |
+| Remove from library | Show name, path, note count and permanent loss of saved metadata. Project files stay on disk. Default to Keep project. Reject a changed entry and keep it visible on failure. Success returns to the library with the nearest remaining selection or adoption guidance when empty. | ↑/↓ select, Enter choose, `Esc` keep project |
+| Archive or restore | Restore offers planned, in-progress, paused or completed. Both actions show name, path, status change and note count. Cancel is selected first. Only lifecycle changes. Archived projects remain visible by default. | ↑/↓ select, Enter choose, `Esc` back one screen |
 | Tasks | All discovered tasks with marker, relative file, line, and text; explain when none are found | `Esc` back to the screen that opened Tasks, `R` refresh |
-| Notes | Existing notes and next actions; an explicit note-entry mode and save/cancel guidance | `n` new note, `Enter` save, `Esc` cancel or back to the screen that opened Notes |
+| Notes | Project, selected position, creation times, edited/latest markers, note text and next actions | ↑/↓ select, `n` new, `e` edit, `d` remove, `R` refresh, `Esc` back |
+| Note editor | Required text and optional next action. Edit starts with both fields prefilled. Empty the next action to clear it. | Tab or Shift+Tab switch fields, ←/→ or Home/End move, Backspace/Delete erase, Enter save, Esc cancel |
 | Settings | Current settings and a pointer to `catnip config` for edits not supported in the TUI | `Esc` return |
 | Help | Context-independent shortcuts and screen-specific actions | `Esc` return |
 | Rescue result | Project activity, Git state, stack, task findings, latest note, warnings/partial status, and a prominent recommended next step | `Esc` returns to the originating project overview; footer lists available follow-up actions |
 
 The rescue screen renders the structured report returned by the shared rescue service. It must not call a CLI action or renderer that writes report text directly to stdout.
 
-#### Library search behavior
+#### Library search and archive filter
+
+- Each dashboard session starts with All projects. Press `a` in the library to cycle through Archived hidden, Archived only and All projects. Refresh preserves the view. Filtering writes no settings or registry data.
+- Retain the selected ID when visible, otherwise select the nearest remaining row. If archiving or restoring hides the managed project, return to the library and explain why it disappeared.
+- Refresh clears old notices. If the open project is removed or filtered out during refresh or after a successful note save, return to the library with an explanation. Never redirect an open project screen to the next row. Keep the draft on save failure.
 
 - Pressing `/` enters search mode; typed text filters projects by name or tag.
-- While search mode is active, `Esc` clears the query and returns to the full project list.
+- While searching, `a` enters text. `Esc` clears the query within the current archive filter. `Enter` keeps the query and returns to navigation.
 - Show this behavior in the search UI with guidance such as `Esc clear search / return to projects`.
 - Keep search-mode input handling separate from global shortcuts.
+
+#### Scratch note safety
+
+- Page Up and Page Down scroll oversized notes, comparisons and confirmation previews without moving the selection. The editor follows the cursor and shows the active field when both fields cannot fit. Insertion and deletion leave the cursor on a grapheme boundary.
+- After a conflict, discarding or reverting the draft reloads the saved note list even if the user chose Continue editing first. A missing project returns to the library.
+
+- Open Notes from the overview or Rescue. Select the latest note initially. Keep creation order, follow the selected ID on refresh and choose the nearest remaining note after removal. Update both reports and the library strip. Removing the final note clears the latest reminder.
+- Removing a note requires explicit confirmation. Keep note is the default. A changed target cancels removal and requires fresh review.
+- Escape leaves an unchanged editor immediately. For a changed draft, default to Continue editing. Restoring the editor preserves the field and cursor. Drafts live only in memory and disappear on exit.
+- On save failure, retain both fields. After a concurrent edit, offer comparison with the saved version, continuing with the original conflict check, saving a new note, or discarding and reloading. If the note disappeared, omit comparison. If the project disappeared, allow only returning to the draft or discarding it to return to the library.
 
 #### Shared behavior
 
@@ -71,9 +89,9 @@ The rescue screen renders the structured report returned by the shared rescue se
 +----------------------+----------------------------------+
 | LAST SCRATCH: API works  | NEXT: Add error handling       |
 +---------------------------------------------------------+
- ↑↓ select  Enter details  / search  R refresh  ? help  q quit
+ ↑↓ select  Enter details  / search  a filter  R refresh  ? help  q quit
 ```
 
-The mockup uses fictional project data. Search may match project name or tag; lifecycle/activity filters remain a later enhancement unless separately approved. The selected project overview is the primary context for tasks, notes, editor, and rescue actions. Confirm destructive metadata actions. Restore the terminal on exit and Ctrl+C, including cursor state after animation or cancellation. Non-TTY launch prints guidance instead of entering raw mode and uses plain output rules.
+The mockup uses fictional project data. Search matches project name or tag within the archive filter. The selected project overview is the primary context for tasks, notes, editor, and rescue actions. Confirm destructive metadata actions. Restore the terminal on exit and Ctrl+C, including cursor state after animation or cancellation. Non-TTY launch prints guidance instead of entering raw mode and uses plain output rules.
 
 Acceptance: navigate entirely by keyboard, wide and narrow layouts follow the screen contract, resize without crash, cancel scans, recover from missing paths, preserve notes after restart, and present rescue results inside the TUI with an actionable next step. No UI-specific business logic.

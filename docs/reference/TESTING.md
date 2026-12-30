@@ -8,6 +8,18 @@ The repository runs its deterministic baseline through `npm test`. The test harn
 
 The current sandbox does not allow child processes to spawn from inside the Node test process, so Git fixture tests use deterministic Git-runner doubles. Production Git subprocess behavior is separately smoke-tested through the CLI.
 
+## Dashboard library management
+
+Run `node --test tests/project-manager.test.js tests/registry.test.js tests/tui-controller.test.js`. Use a disposable schema-v1 registry with duplicate names, a missing directory and saved notes. Check cancellation, stale selections, concurrent edits and busy locks. Compare the remaining registry entries and project contents after removal.
+
+For a keyboard check, use a disposable profile at wide and narrow widths. Press `a` to hide archived projects, open a project and press `m`. Archive it, switch to Archived only and restore it. Verify both confirmations start on Cancel. Return to All projects, open removal and check Keep project and Escape before confirming removal of a disposable entry. Verify the visible count and empty state.
+
+## Scratch notes
+
+Run `node --test tests/notes.test.js` against temporary schema-v1 registries. Exercise full IDs, flag conflicts, unchanged edits, clearing the next action, stale confirmations, concurrent changes, missing targets, busy locks, draft recovery and latest-note fallback. Check that `den` and `rescue` JSON exclude the internal edit timestamp.
+
+For a narrow keyboard check, open a disposable note with `s` then `e`. Change both fields using Tab, press Escape and choose Continue editing. Save, check the latest reminder, then use `d` to verify Keep note before confirming removal of a disposable note.
+
 ## Design-system verification
 
 Terminal-facing tests and manual checks must use [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the oracle. Cover `NO_COLOR`, `FORCE_COLOR`, `--no-color` and `--plain`; verify that state is not conveyed by color alone; exercise narrow terminal-cell widths with wide Unicode/graphemes, path wrapping/truncation and ASCII fallbacks; verify CR/tab control normalization and semantic Ink theme roles; confirm JSON/redirected output contains no styling, animation or cursor control; and verify mascot/progress cleanup on success, error and cancellation. Tests asserting redirected output must clear and restore display-policy environment variables and simulate/restore non-TTY stream flags so results do not depend on the terminal that launches the suite.
