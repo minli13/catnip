@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -22,7 +22,7 @@ import { renderJson } from '../lib/reports.js';
 import { denAction } from '../commands/den.js';
 
 async function fixture(t) {
-    const root = await mkdtemp(path.join(tmpdir(), 'catnip-notes-'));
+    const root = await mkdtemp(path.join(await realpath(tmpdir()), 'catnip-notes-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const registryPath = path.join(root, 'registry.json');
     const project = {
