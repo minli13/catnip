@@ -13,9 +13,9 @@ tests/              Node test suites and fixtures
 
 ## Task discovery
 
-Hunt, Rescue and refreshed statistics share `lib/todos.js`. Traversal and parsing produce the eligible records. For adopted projects, resolve hidden identities across those records before applying marker and path filters, then assignee and description search. The dashboard uses Rescue reports and holds per-project overrides in memory. Only explicit rule edits change saved visibility.
+Hunt, Rescue and refreshed statistics share `lib/todos.js`. Traversal and parsing produce the eligible records. For adopted projects, resolve hidden and completed identities across those records before applying marker and path filters, then assignee and description search. The dashboard uses Rescue reports and holds per-project overrides in memory. Only explicit actions change saved task state.
 
-`lib/task-paths.js` matches patterns. `lib/project-filters.js` validates saved paths, checks the project snapshot under the registry lock and invalidates counts. `lib/task-visibility.js` handles task IDs, duplicate detection and hidden rules. See the [data model](DATA_MODEL.md) for compatibility and recovery.
+`lib/task-paths.js` matches patterns. `lib/project-filters.js` validates saved paths, checks the project snapshot under the registry lock and invalidates counts. `lib/task-visibility.js` validates rules and applies matches from `lib/task-lifecycle.js`. `lib/task-completion.js` manages completion, listing and reopening. See the [data model](DATA_MODEL.md) for compatibility and recovery.
 
 ## Testing architecture
 

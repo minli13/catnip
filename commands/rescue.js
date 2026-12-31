@@ -54,7 +54,7 @@ export async function rescueAction(project = process.cwd(), options = {}) {
     if (shouldShowGitStatus(data.git.branch, data.git.status)) console.log(`Git status: ${data.git.status ? 'has uncommitted changes' : 'clean'}`);
     for (const warning of report.warnings) console.log(theme.warning(`Warning: ${sanitizeText(warning)}`));
     console.log(`Unfinished markers: ${data.tasks.count}`);
-    if (data.tasks.pathFilters || data.tasks.assignee || data.tasks.search || data.tasks.hiddenCount) console.log(taskFilterSummary(data.tasks, data.tasks.count));
+    if (data.tasks.pathFilters || data.tasks.assignee || data.tasks.search || data.tasks.hiddenCount || data.tasks.completedCount) console.log(taskFilterSummary(data.tasks, data.tasks.count));
     console.log(`Stack: ${data.intelligence.stack.languages.concat(data.intelligence.stack.frameworks).join(', ') || 'unknown'}`);
     console.log(`README: ${data.intelligence.readme.present ? 'present' : 'missing'} | Tests: ${data.intelligence.tests.present ? 'present' : 'not detected'} | Docs: ${data.intelligence.docs.present ? 'present' : 'not detected'}`);
     if (data.latestNote) console.log(`Latest note: ${sanitizeText(data.latestNote.text)}${data.latestNote.next ? ` | next: ${sanitizeText(data.latestNote.next)}` : ''}`);

@@ -535,6 +535,39 @@ test('F17-R04 late Rescue updates Tasks and follows the selected ID or falls bac
     }
 });
 
+test('F19.5 ambiguous discoveries block completion but saved records remain reversible by ID', async () => {
+    const project = makeProject();
+    const task = { file: 'src/app.js', line: 4, marker: 'TODO', text: 'check', id: 'a'.repeat(64) };
+    const tasks = {
+        count: 2, items: [4, 9].map((line) => ({ ...task, line, ambiguous: true })),
+        completed: [{ ...task, id: 'b'.repeat(64), status: 'inactive marker' }, { ...task, status: 'ambiguous' }],
+    };
+    const reopened = [];
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport: () => makeReport(project, { data: { tasks } }),
+        reopenTask: (entry, id) => reopened.push([entry.id, id]),
+    }));
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    const render = () => renderToString(TasksScreen({ state: controller.getState(), theme, width: 60 }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    press('h');
+    press('m');
+    assert.match(render(), /Duplicate tasks/);
+    assert.ok(!controller.getState().taskConfirm);
+    press('l');
+    assert.match(render(), /inactive marker/);
+    press('', { downArrow: true });
+    press('d');
+    press('m');
+    assert.ok(!controller.getState().taskConfirm);
+    press('r');
+    assert.match(render(), /ambiguous · a{12}/);
+    await press('', { return: true });
+    assert.deepEqual(reopened, [[project.id, task.id]]);
+    assert.ok(!render().includes('( ^o^ )'));
+});
+
 test('F17-R05 wrapped tasks keep selection and controls in the available terminal rows', () => {
     const todos = Array.from({ length: 4 }, (_, index) => ({
         file: 'src/components/cart/checkout-component.js', tag: 'TODO', line: index + 1, text: 'discounts '.repeat(18),

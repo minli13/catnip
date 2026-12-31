@@ -180,7 +180,7 @@ test('hunt and rescue expose Phase 3 options and optional project paths', () => 
     const rescue = program.commands.find((command) => command.name() === 'rescue');
 
     assert.deepEqual(hunt.options.map((option) => option.long).sort(), [
-        '--all-tasks', '--assignee', '--exclude', '--filter-marker', '--group-by', '--include', '--marker', '--search', '--show-hidden', '--show-ids',
+        '--all-tasks', '--assignee', '--exclude', '--filter-marker', '--group-by', '--include', '--marker', '--search', '--show-completed', '--show-hidden', '--show-ids',
     ]);
     assert.deepEqual(rescue.options.map((option) => option.long).sort(), ['--all-tasks', '--assignee', '--exclude', '--export', '--include', '--json', '--output', '--search']);
     assert.equal(rescue.registeredArguments[0].required, false);

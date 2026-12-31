@@ -1,6 +1,7 @@
 import './services.test.js';
 import './cli.test.js';
 import './filters.test.js';
+import './task-lifecycle.test.js';
 import './ui.test.js';
 import './reports.test.js';
 import './registry.test.js';

@@ -4,7 +4,7 @@ import { sanitizeText } from '../lib/output.js';
 import { createReport, renderJson } from '../lib/reports.js';
 import { listProjects } from '../lib/registry.js';
 import { savedFilters, saveScanSummary } from '../lib/project-filters.js';
-import { hiddenRules } from '../lib/task-visibility.js';
+import { completedRules } from '../lib/task-visibility.js';
 import { readSettings } from '../lib/settings.js';
 
 export async function statsAction(options = {}) {
@@ -18,7 +18,16 @@ export async function statsAction(options = {}) {
         counts.lifecycle[project.lifecycle] = (counts.lifecycle[project.lifecycle] || 0) + 1;
         let summary = project.summary;
         let activity = summary?.activityClass || 'unknown';
-        if (options.refresh) {
+        let invalidTasks = false;
+        try {
+            if (!options.refresh) savedFilters(project);
+            if (!options.refresh || project.completedTasks !== undefined) completedRules(project);
+        } catch (error) {
+            warnings.push(sanitizeText(`${project.name}: Cached task count omitted. ${error.message}`).replaceAll('\n', ' '));
+            summary = { ...summary, taskCounts: null };
+            invalidTasks = true;
+        }
+        if (options.refresh && !invalidTasks) {
             const details = getProjectActivityDetails(project.path);
             const age = details.date ? Math.floor((Date.now() - details.date.getTime()) / 86400000) : null;
             activity = age === null ? 'unknown' : age <= boundaries.active ? 'active' : age <= boundaries.idle ? 'idle' : age <= boundaries.sleeping ? 'sleeping' : 'dormant';
@@ -27,20 +36,15 @@ export async function statsAction(options = {}) {
             summary = {
                 scannedAt: new Date().toISOString(), activityAt: details.date?.toISOString() || null,
                 activitySource: details.source, taskCounts: tasks.todos.length, warnings: scanWarnings,
+                ...(project.completedTasks?.length && { completionAware: true }),
                 partial: scanWarnings.length > 0, activityClass: activity,
             };
             saveScanSummary(project, summary, options.registryPath);
-        } else {
-            try {
-                savedFilters(project);
-                hiddenRules(project);
-            } catch (error) {
-                warnings.push(sanitizeText(`${project.name}: Cached task count omitted. ${error.message}`).replaceAll('\n', ' '));
-                summary = { ...summary, taskCounts: null };
-            }
         }
         const scannedAt = summary?.scannedAt || null;
-        if (scannedAt && Number.isSafeInteger(summary?.taskCounts) && summary.taskCounts >= 0) counts.tasks += summary.taskCounts;
+        // Earlier clients preserve completions but replace the summary without applying them.
+        const compatible = !project.completedTasks?.length || summary?.completionAware === true;
+        if (compatible && scannedAt && Number.isSafeInteger(summary?.taskCounts) && summary.taskCounts >= 0) counts.tasks += summary.taskCounts;
         else missingCounts += 1;
         const issues = Array.isArray(summary?.warnings) ? summary.warnings : [];
         if (scannedAt && (summary?.partial || issues.length)) {

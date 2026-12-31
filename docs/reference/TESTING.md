@@ -12,6 +12,12 @@ Run `node --test tests/filters.test.js tests/tui-controller.test.js tests/servic
 
 In a disposable profile, hide and restore a unique task. Check that temporary filters preserve the registry and that project files stay unchanged. At wide and narrow terminal widths, open Tasks while Rescue loads, move the selection and check that a delayed report keeps the correct row selected. Include wrapped descriptions, warnings and an oversized hidden row. Verify confirmation, cancellation and terminal restoration.
 
+## Task completion
+
+Run `node --test --test-name-pattern F19 tests/task-lifecycle.test.js tests/filters.test.js tests/tui-controller.test.js`. In a disposable profile, adopt a fixture with 1.2.0 and use its Hunt ID to complete a task with the current CLI. Restart, verify the completed list and compare Hunt, Rescue, dashboard and refreshed counts. Check that source bytes and unrelated profile fields survive. Change the fixture to make the record stale and reopen by full ID.
+
+Check downgrade behavior in the disposable profile only. Version 1.2.0 exposes completion records in Den JSON and ignores them when refreshing counts. The current CLI must omit those counts until refreshed, preserve the records and exclude private fields from Den JSON.
+
 ## Dashboard library management
 
 Run `node --test tests/project-manager.test.js tests/registry.test.js tests/tui-controller.test.js`. Use a disposable schema-v1 registry with duplicate names, a missing directory and saved notes. Check cancellation, stale selections, concurrent edits and busy locks. Compare the remaining registry entries and project contents after removal.

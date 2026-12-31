@@ -44,7 +44,7 @@ Run `catnip` without arguments to use the welcome menu. Choose a discovered proj
 | `stray` | Find projects by time since last activity |
 | `hunt` | Find TODOs, FIXMEs, and unchecked Markdown tasks |
 | `filters` | Manage saved task paths for an adopted project |
-| `tasks` | Hide, list hidden tasks or restore them in an adopted project |
+| `tasks` | Hide, restore, complete or reopen tasks and review saved lists in an adopted project |
 | `rescue` | Summarize a project and suggest a next step |
 | `adopt` | Add a project to your local library |
 | `den` | List and filter your projects |
@@ -128,6 +128,26 @@ Hiding leaves the task unfinished and the source untouched. Hunt, Rescue, dashbo
 Moving lines preserves a unique match. If the file is renamed, the marker, description or assignee changes, or a duplicate appears, Catnip warns and leaves the affected tasks visible. Whitespace differences in descriptions are ignored.
 
 In dashboard Tasks, select with **↑** or **↓** and press **d** to hide. Press **v** to switch lists and **r** in the hidden list to restore. Confirm with **Enter** or cancel with **Esc**.
+
+### Complete and reopen a task locally
+
+Copy the full ID from Hunt. Replace `TASK_ID` with that ID to record a completion without editing the source. The last command undoes it.
+
+```sh
+catnip hunt ./projects/coffee-shop --show-ids
+catnip tasks complete coffee-shop TASK_ID
+catnip hunt ./projects/coffee-shop --show-completed
+catnip tasks completed coffee-shop
+catnip tasks reopen coffee-shop TASK_ID
+```
+
+Restore a hidden task before completing it. The completed list shows all saved IDs and completion times, even outside saved paths. You can reopen a task by ID if its file disappears or the match becomes ambiguous. For custom markers, repeat the same `--marker` options on Hunt, complete and completed.
+
+Hunt, Rescue, dashboard task lists and refreshed statistics exclude unique completed matches, even with `--all-tasks`. Use `--show-completed` in Hunt to preview matches under your current filters. The summary counts completions across the project, so the preview can be smaller. Run `catnip stats --refresh` after completing or reopening a task to update cached totals.
+
+In dashboard Tasks, select with **↑** or **↓** and press **m** to mark a task complete. Press **l** (lowercase L) to review all completions for the project, then **r** to reopen the selected task. **Enter** confirms and **Esc** cancels. Press **l** or **Esc** from the list to return to your filtered tasks.
+
+If you switch back to Catnip 1.2.0, its `den --json` output includes completion IDs, file locations, markers and timestamps. Avoid sharing that output. After returning to a version that supports completion, run `catnip stats --refresh` to rebuild counts.
 
 ### Filter dashboard tasks
 

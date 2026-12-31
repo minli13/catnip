@@ -13,6 +13,7 @@ import { buildRescueReport } from '../lib/rescue.js';
 import { withJsonFileLock } from '../lib/storage.js';
 import { findTodos, hideTask } from '../lib/todos.js';
 import { restoreTask } from '../lib/task-visibility.js';
+import { completeTask, reopenTask } from '../lib/task-completion.js';
 import { createTuiController } from '../lib/ui/controller.js';
 import { handleTuiInput, ProjectOverview, RescueScreen, TasksScreen } from '../lib/ui/app.js';
 import { createTheme } from '../lib/ui/theme.js';
@@ -43,6 +44,252 @@ async function fixture(t) {
     };
     return { root, project, registryPath, cli, current: () => resolveProject('one', registryPath) };
 }
+
+test('F19.6 an earlier client refresh cannot reinstate completed tasks in cached totals', async (t) => {
+    const { project, registryPath, cli, current } = await fixture(t);
+    const { todos } = await findTodos(project.path, { project, showIds: true });
+    const saved = await completeTask(project, todos[0].id, registryPath);
+    // v1.2.0 preserves the project entry but replaces the summary with a visibility-only count.
+    saveScanSummary(saved, project.summary, registryPath);
+    const before = await readFile(registryPath);
+    const cached = JSON.parse(await cli('stats', '--json'));
+    assert.equal(cached.partial, true);
+    assert.equal(cached.data.tasks, 0);
+    assert.match(cached.warnings.join(' '), /stats --refresh/);
+    assert.deepEqual(await readFile(registryPath), before);
+    assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).data.tasks, 2);
+    assert.equal(JSON.parse(await cli('stats', '--json')).data.tasks, 2);
+    assert.doesNotMatch(await cli('den', '--json'), /completionAware|completedTasks/);
+    reopenTask(current(), todos[0].id, registryPath);
+    assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).data.tasks, 3);
+    assert.equal(Object.hasOwn(current().summary, 'completionAware'), false);
+});
+
+test('F19.4 Hunt, Rescue exports and stats agree on open, hidden and completed tasks', async (t) => {
+    const { project, registryPath, current, cli } = await fixture(t);
+    const { todos } = await findTodos(project.path, { project, showIds: true });
+    const id = todos.find((task) => task.tag === 'FIXME').id;
+    await cli('tasks', 'complete', 'one', id);
+    await cli('tasks', 'hide', 'one', todos.find((task) => task.tag === 'TODO').id);
+    const before = await readFile(registryPath);
+    const hunt = await cli('hunt', project.path, '--all-tasks', '--group-by', 'file');
+    assert.match(hunt, /1 visible · 1 hidden · 1 completed/);
+    assert.doesNotMatch(hunt, /handle empty input|wire the parser/);
+    const preview = await cli('hunt', project.path, '--show-completed', '--show-hidden');
+    assert.match(preview, /Hidden tasks \(1\).*wire the parser.*Completed tasks \(1\).*handle empty input/s);
+    assert.ok(preview.includes(id));
+    assert.match(preview, /0 FIXME/);
+    const report = JSON.parse(await cli('rescue', 'one', '--json'));
+    assert.equal(report.data.tasks.count, 1);
+    assert.equal(report.data.tasks.hiddenCount, 1);
+    assert.equal(report.data.tasks.completedCount, 1);
+    assert.match(report.data.nextStep, /HACK/);
+    for (const output of [JSON.stringify(report), await cli('rescue', 'one'), await cli('rescue', 'one', '--export', 'markdown')]) {
+        assert.doesNotMatch(output, /handle empty input|wire the parser|completedAt/);
+        assert.ok(!output.includes(id));
+        if (!output.startsWith('{')) assert.match(output, /1 visible · 1 hidden · 1 completed/);
+    }
+    assert.deepEqual(await readFile(registryPath), before);
+    assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).data.tasks, 1);
+    assert.equal(current().summary.taskCounts, 1);
+    await cli('tasks', 'reopen', 'one', id);
+    assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).data.tasks, 2);
+    const reopened = JSON.parse(await cli('rescue', 'one', '--json'));
+    assert.equal(reopened.data.tasks.completedCount, undefined);
+    assert.match(reopened.data.nextStep, /handle empty input/);
+});
+
+test('F19.4 completed previews respect filters without changing eligible totals or saved counts', async (t) => {
+    const { project, registryPath, current, cli } = await fixture(t);
+    await writeFile(path.join(project.path, 'src', 'app.js'), '// FIXME(mandy): handle input');
+    const { todos } = await findTodos(project.path, { project, showIds: true });
+    const id = todos.find((task) => task.tag === 'FIXME').id;
+    await cli('tasks', 'complete', 'one', id);
+    changeFilters(current(), 'add', { exclude: 'src/**' }, registryPath);
+    const preview = (...args) => cli('hunt', project.path, '--show-completed', ...args);
+    assert.match(await preview(), /Completed tasks \(0\)/);
+    assert.match(await preview('--include', 'src/**', '--assignee', 'mandy', '--search', 'input'), /Completed tasks \(1\).*handle input/s);
+    for (const args of [['--assignee', 'other'], ['--search', 'missing'], ['--filter-marker', 'TODO']]) {
+        assert.doesNotMatch(await preview('--all-tasks', ...args), /handle input/);
+    }
+    const report = JSON.parse(await cli('rescue', 'one', '--search', 'input', '--json'));
+    assert.equal(report.data.tasks.pathFilters.total, 1);
+    assert.equal(report.data.tasks.search.total, 1);
+    assert.equal(report.data.tasks.count, 0);
+    assert.equal(report.data.tasks.completedCount, 1);
+    assert.equal(current().summary.taskCounts, null);
+    await assert.rejects(findTodos(project.path, { project: null, showCompleted: true }), /Adopt/);
+});
+
+test('F19.4 missing, ambiguous and malformed completions never suppress unrelated tasks', async (t) => {
+    const { project, registryPath, cli } = await fixture(t);
+    const source = path.join(project.path, 'src', 'app.js');
+    const scan = () => findTodos(project.path, { registryPath, showIds: true, showCompleted: true });
+    for (const task of (await scan()).todos) await cli('tasks', 'complete', 'one', task.id);
+    assert.match(await cli('hunt', project.path), /0 visible · 3 completed/);
+    assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).data.tasks, 0);
+    const report = JSON.parse(await cli('rescue', 'one', '--json'));
+    assert.deepEqual(report.data.tasks.items, []);
+    assert.doesNotMatch(report.data.nextStep, /Start with/);
+    await writeFile(source, '// FIXME handle empty input\n// FIXME handle empty input');
+    const duplicate = await scan();
+    assert.equal(duplicate.todos.length, 2);
+    assert.ok(duplicate.todos.every((task) => task.ambiguous));
+    assert.equal(duplicate.completedCount, 1);
+    assert.match(duplicate.warnings.join(' '), /Completion is ambiguous/);
+    assert.match(duplicate.warnings.join(' '), /Completion is stale/);
+    await writeFile(source, '\n// FIXME handle empty input');
+    assert.equal((await scan()).completedCount, 2);
+    updateProject('one', { completedTasks: [{ id: 'bad' }] }, registryPath);
+    const broken = await scan();
+    assert.equal(broken.todos.length, 2);
+    assert.match(broken.warnings.join(' '), /Invalid completed/);
+});
+
+test('F19.3 complete, list and reopen across CLI invocations despite saved paths and missing source', async (t) => {
+    const { project, registryPath, current, cli } = await fixture(t);
+    const source = path.join(project.path, 'src', 'app.js');
+    const before = await readFile(source);
+    const hunt = await cli('hunt', project.path, '--show-ids');
+    const id = hunt.match(/\[([a-f0-9]{64})\].*handle empty input/)[1];
+    changeFilters(project, 'add', { exclude: 'src/**' }, registryPath);
+    assert.match(await cli('tasks', 'complete', 'demo', id), /Task completed/);
+    assert.deepEqual(await readFile(source), before);
+    const saved = await readFile(registryPath);
+    await writeFile(source, '\n' + before);
+    const list = await cli('tasks', 'completed', 'one');
+    assert.ok(list.includes(id) && list.includes(current().completedTasks[0].completedAt));
+    assert.match(list, /completed .*src\/app.js:3 FIXME.*handle empty input/);
+    await writeFile(source, '// FIXME handle empty input\n// FIXME handle empty input');
+    assert.match(await cli('tasks', 'completed', 'demo'), /ambiguous .*src\/app.js:2/);
+    await writeFile(source, '// FIXME changed');
+    const stale = await cli('tasks', 'completed', 'one');
+    assert.match(stale, /stale .*src\/app.js:2/);
+    assert.doesNotMatch(stale, /changed|handle empty input/);
+    assert.deepEqual(await readFile(registryPath), saved);
+    assert.match(await cli('tasks', 'reopen', 'one', id), /Task reopened/);
+    assert.match(await cli('tasks', 'completed', 'demo'), /No completed tasks/);
+    assert.deepEqual(current().taskFilters.exclude, ['src/**']);
+});
+
+test('F19.3 custom markers can be inactive and rejected commands preserve registry bytes', async (t) => {
+    const { project, registryPath, cli } = await fixture(t);
+    await writeFile(path.join(project.path, 'src', 'app.js'), '// REVIEW: example');
+    const hunt = await cli('hunt', project.path, '--show-ids', '--marker', 'REVIEW', '--filter-marker', 'REVIEW');
+    const id = hunt.match(/\[([a-f0-9]{64})\].*example/)[1];
+    await cli('tasks', 'complete', 'one', id, '--marker', 'REVIEW');
+    assert.match(await cli('tasks', 'completed', 'one'), /inactive marker/);
+    assert.match(await cli('tasks', 'completed', 'one', '--marker', 'OTHER', '--marker', 'review'), /completed .*example/);
+    const before = await readFile(registryPath);
+    const previous = process.exitCode;
+    t.after(() => { process.exitCode = previous; });
+    const errors = t.mock.method(console, 'error', () => {});
+    for (const args of [['complete', 'one', id], ['reopen', 'one', id.slice(0, 8)], ['completed', 'missing']]) {
+        process.exitCode = previous;
+        assert.equal(await cli('tasks', ...args), '');
+        assert.equal(process.exitCode, 2);
+        assert.deepEqual(await readFile(registryPath), before);
+    }
+    assert.match(errors.mock.calls[0].arguments[0], /Reopen/);
+});
+
+test('F19.2 schema-v1 completion survives reload, archive and unrelated edits without storing text', async (t) => {
+    const { project, registryPath, current, cli } = await fixture(t);
+    const source = path.join(project.path, 'src', 'app.js');
+    const before = await readFile(source);
+    const { todos } = await findTodos(project.path, { project, showIds: true });
+    const { id } = todos.find((task) => task.tag === 'FIXME');
+    const hidden = await hideTask(project, todos.find((task) => task.tag === 'TODO').id, registryPath);
+    const expected = changeFilters(hidden, 'add', { exclude: 'src/**' }, registryPath);
+    saveScanSummary(expected, project.summary, registryPath);
+    updateProject('one', { notes: [{ id: 'n2', text: 'new' }] }, registryPath);
+    const prior = current();
+    await completeTask(expected, id, registryPath);
+    const saved = current();
+    const [{ completedAt }] = saved.completedTasks;
+    assert.equal(new Date(completedAt).toISOString(), completedAt);
+    assert.deepEqual(saved, {
+        ...prior, summary: { ...prior.summary, scannedAt: null, taskCounts: null },
+        completedTasks: [{ id, file: 'src/app.js', marker: 'FIXME', line: 2, completedAt }],
+    });
+    const raw = await readFile(registryPath, 'utf8');
+    assert.equal(JSON.parse(raw).schemaVersion, 1);
+    assert.doesNotMatch(raw, /handle empty input/);
+    assert.doesNotMatch(await cli('den', '--json'), /completedTasks|completedAt/);
+    assert.deepEqual(await readFile(source), before);
+    changeLifecycle(saved, 'archived', registryPath);
+    assert.deepEqual(current().completedTasks, saved.completedTasks);
+    saveScanSummary(current(), project.summary, registryPath);
+    await writeFile(source, '// task removed by fixture');
+    reopenTask(current(), id, registryPath);
+    assert.equal(Object.hasOwn(current(), 'completedTasks'), false);
+    assert.deepEqual(current().summary, saved.summary);
+    assert.deepEqual(current().hiddenTasks, hidden.hiddenTasks);
+});
+
+test('F19.2 rejects stale snapshots, locks, conflicting actions and nonunique discoveries', async (t) => {
+    const { project, registryPath, current } = await fixture(t);
+    const { todos } = await findTodos(project.path, { project, showIds: true });
+    const { id } = todos.find((task) => task.tag === 'FIXME');
+    const saved = await completeTask(project, id, registryPath);
+    const before = await readFile(registryPath);
+    assert.throws(() => saveScanSummary(project, project.summary, registryPath), /changed/);
+    assert.throws(() => changeFilters(project, 'add', { exclude: 'src/**' }, registryPath), /changed/);
+    await assert.rejects(completeTask(project, id, registryPath), /changed/);
+    await assert.rejects(completeTask(saved, id, registryPath), /completed/);
+    await assert.rejects(hideTask(saved, id, registryPath), /completed/);
+    withJsonFileLock(registryPath, () => assert.throws(() => reopenTask(saved, id, registryPath), /busy/));
+    assert.deepEqual(await readFile(registryPath), before);
+    const open = reopenTask(saved, id, registryPath);
+    assert.throws(() => reopenTask(open, id, registryPath), /not found/);
+    const hidden = await hideTask(open, id, registryPath);
+    await assert.rejects(completeTask(hidden, id, registryPath), /hidden/);
+    const restored = restoreTask(hidden, id, registryPath);
+    await writeFile(path.join(project.path, 'src', 'app.js'), '// FIXME handle empty input\n// FIXME handle empty input\n');
+    await assert.rejects(completeTask(restored, id, registryPath), /unique/);
+    await assert.rejects(completeTask(restored, id.slice(0, 8), registryPath), /not found/);
+    assert.deepEqual(current(), restored);
+});
+
+test('F19.2 failed storage writes preserve earlier profiles and reopening removes only the selected record', async (t) => {
+    const { project, registryPath, current, root } = await fixture(t);
+    const [first, second] = (await findTodos(project.path, { project, showIds: true })).todos;
+    const other = adoptProject(root, { name: 'other' }, registryPath);
+    const one = await completeTask(project, first.id, registryPath);
+    const both = await completeTask(one, second.id, registryPath);
+    assert.equal(both.completedTasks.length, 2);
+    assert.deepEqual(reopenTask(both, second.id, registryPath), one);
+    const before = await readFile(registryPath);
+    await writeFile(path.join(root, `.registry.json.${process.pid}.tmp`), 'interrupted write');
+    assert.throws(() => reopenTask(current(), first.id, registryPath), { code: 'EEXIST' });
+    assert.deepEqual(await readFile(registryPath), before);
+    assert.deepEqual(resolveProject(other.id, registryPath), other);
+});
+
+test('F19.2 malformed completion data preserves registry bytes and blocks lifecycle edits', async (t) => {
+    const { project, registryPath, cli } = await fixture(t);
+    const { id } = (await findTodos(project.path, { project, showIds: true })).todos[0];
+    const rule = { id, file: 'a.js', marker: 'TODO', line: 1, completedAt: '2026-12-31T00:00:00.000Z' };
+    for (const completedTasks of [null, [null], [rule, rule], [{ ...rule, text: 'private' }],
+        [{ ...rule, file: '../a' }], [{ ...rule, completedAt: '2026-02-30T00:00:00.000Z' }]]) {
+        const broken = updateProject('one', { completedTasks }, registryPath);
+        const before = await readFile(registryPath);
+        assert.throws(() => reopenTask(broken, id, registryPath), /backup/);
+        await assert.rejects(completeTask(broken, id, registryPath), /backup/);
+        await assert.rejects(hideTask(broken, id, registryPath), /backup/);
+        const report = JSON.parse(await cli('stats', '--json'));
+        assert.equal(report.data.tasks, 0);
+        assert.match(report.warnings.join(' '), /invalid completed/i);
+        assert.equal(JSON.parse(await cli('stats', '--refresh', '--json')).partial, true);
+        assert.deepEqual(await readFile(registryPath), before);
+    }
+    const { completedAt, ...hidden } = rule;
+    const conflict = updateProject('one', { hiddenTasks: [hidden], completedTasks: [rule] }, registryPath);
+    const before = await readFile(registryPath);
+    assert.throws(() => restoreTask(conflict, id, registryPath), /Conflicting/);
+    assert.throws(() => reopenTask(conflict, id, registryPath), /Conflicting/);
+    assert.deepEqual(await readFile(registryPath), before);
+});
 
 test('F17.6 Commander hide, list and restore keep task text private and counts consistent', async (t) => {
     const { project, current, registryPath, cli } = await fixture(t);
@@ -205,6 +452,87 @@ test('F17.6 all hidden, custom markers and malformed rules never imply completio
     assert.deepEqual(await readFile(registryPath), before);
 });
 
+test('F19.5 dashboard confirms completion, recovers stale records and celebrates only successful completion', async (t) => {
+    const { project, registryPath, current } = await fixture(t);
+    const source = path.join(project.path, 'src', 'app.js');
+    const original = await readFile(source);
+    const report = (target, options) => buildRescueReport(target, { registryPath, ...options });
+    const controller = createTuiController({
+        listProjects: () => [current()], loadProjectReport: report, rescue: report,
+        completeTask: (entry, id) => completeTask(entry, id, registryPath),
+        reopenTask: (entry, id) => reopenTask(entry, id, registryPath),
+    });
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    const enter = () => press('', { return: true });
+    const escape = () => press('', { escape: true });
+    const render = (screen = TasksScreen, width = 80, height = 24) => renderToString(screen({
+        state: controller.getState(), theme: createTheme({ plain: true }), width, height,
+    }), { columns: width });
+    const excited = '( ^o^ )';
+    await controller.loadLibrary();
+    await controller.openSelected();
+    await press('r');
+    press('h');
+    press('/');
+    press('handle');
+    await enter();
+    press('m');
+    assert.match(render(), /Complete this task locally\?.*handle empty input/s);
+    assert.ok(!render().includes(excited));
+    escape();
+    assert.equal(current().completedTasks, undefined);
+    press('m');
+    const pending = enter();
+    await enter();
+    await pending;
+    assert.equal(current().completedTasks.length, 1);
+    assert.deepEqual(await readFile(source), original);
+    assert.ok(render().includes(excited));
+    assert.equal(controller.getState().rescueReport.data.tasks.search.query, 'handle');
+    assert.doesNotMatch(controller.getState().rescueReport.data.nextStep, /handle empty input/);
+    for (const screen of [ProjectOverview, RescueScreen]) {
+        assert.match(render(screen), /0 visible · 1 completed/);
+        assert.ok(!render(screen).includes(excited));
+    }
+    await press('R');
+    assert.ok(!render().includes(excited));
+    press('l');
+    assert.match(render(), /Completed tasks.*handle empty input/s);
+    press('r');
+    assert.match(render(), /Reopen this task\?.*Completed \d{4}-/s);
+    escape();
+    assert.equal(current().completedTasks.length, 1);
+    escape();
+    await press('x');
+    press('l');
+    press('r');
+    await enter();
+    assert.equal(current().completedTasks, undefined);
+    assert.ok(!render().includes(excited));
+    assert.match(controller.getState().rescueReport.data.nextStep, /handle empty input/);
+    press('l');
+    press('m');
+    await writeFile(source, '// FIXME changed');
+    await enter();
+    assert.match(render(), /not found/);
+    assert.ok(!render().includes(excited));
+    assert.equal(current().completedTasks, undefined);
+    await press('R');
+    press('m');
+    await enter();
+    await writeFile(source, '// FIXME changed again');
+    await press('R');
+    press('l');
+    const small = render(TasksScreen, 34, 14);
+    assert.ok(small.split('\n').length <= 11);
+    assert.match(small, /stale/);
+    assert.match(small, /r reopen/);
+    press('r');
+    await enter();
+    assert.equal(current().completedTasks, undefined);
+    assert.ok(!render().includes(excited));
+});
+
 test('F17.6 dashboard confirms, cancels and restores while keeping Rescue and filters synchronized', async (t) => {
     const { project, registryPath, current } = await fixture(t);
     const report = (target, options) => buildRescueReport(target, { registryPath, ...options });
@@ -233,6 +561,7 @@ test('F17.6 dashboard confirms, cancels and restores while keeping Rescue and fi
     press('d');
     await press('', { return: true });
     assert.equal(current().hiddenTasks[0].marker, 'FIXME');
+    assert.ok(!render().includes('( ^o^ )'));
     assert.match(controller.getState().rescueReport.data.nextStep, /wire the parser/);
     assert.equal(controller.getState().detail.tasks.todos.length, 1);
     press('v');

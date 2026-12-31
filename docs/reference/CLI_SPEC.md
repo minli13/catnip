@@ -6,10 +6,13 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 |---|---|
 | `catnip` | Open the interactive menu or show help otherwise. Successful scans offer related actions. Escape backs out of a nested prompt. Choose Exit to finish successfully or Ctrl+C to cancel. |
 | `catnip stray [directory]` | Find projects in a parent folder. Filter with `--days <days>`, sort with `--rank` or `--unrank`, or use `catnip stray --reset` to clear the saved root. |
-| `catnip hunt [directory]` | Scan the given directory or current directory. Repeat `--marker <marker>` to add markers or `--filter-marker <marker>` to filter. Group with `--group-by file` or `--group-by marker`. Adopted projects support [`--show-ids` and `--show-hidden`](#individual-task-visibility). |
+| `catnip hunt [directory]` | Scan the given directory or current directory. Repeat `--marker <marker>` to add markers or `--filter-marker <marker>` to filter. Group with `--group-by file` or `--group-by marker`. Adopted projects support [`--show-ids` and `--show-hidden`](#individual-task-visibility) and [`--show-completed`](#local-task-completion). |
 | `catnip tasks hide <project> <task-id>` | Rescan and hide a unique task by full Hunt ID. |
 | `catnip tasks hidden <project>` | List all hide rules with IDs and current matches, independent of path filters. |
 | `catnip tasks restore <project> <task-id>` | Remove a rule by full ID even when the source is unavailable. |
+| `catnip tasks complete <project> <task-id>` | Rescan and complete a unique open task locally by full Hunt ID. Restore hidden tasks first. |
+| `catnip tasks completed <project>` | List all saved completions, including stale, ambiguous and inactive matches. |
+| `catnip tasks reopen <project> <task-id>` | Remove a completion by full ID without scanning. Existing path filters still apply. |
 | `catnip filters list <id>` | Show the adopted project's saved task paths. |
 | `catnip filters add <id>` | Save one or more `--include <glob>` or `--exclude <glob>` rules. |
 | `catnip filters remove <id>` | Remove one or more exact rules using the same flags and patterns. |
@@ -57,6 +60,16 @@ Use an adopted project's ID or unique name with `tasks`. Run `hunt <directory> -
 Catnip checks uniqueness before narrowing the view. A unique match survives line shifts and description whitespace changes. An edited identity, rename or duplicate leaves tasks visible with a warning until the match becomes unique again or the rule is removed. Restoring preserves path filters. `--all-tasks` bypasses saved paths only.
 
 Hidden tasks are unfinished and excluded from visible totals and recommendations. Rescue JSON includes `data.tasks.hiddenCount` when there are matches across the project. After hide or restore, run `stats --refresh` to rebuild cached counts.
+
+## Local task completion
+
+Use an adopted project's ID or unique name. Repeat `--marker <marker>` on `complete` and `completed` for custom markers. Both ignore saved path filters. Rejected edits and invalid targets exit with code 2. Completion and reopening leave source files untouched and invalidate cached counts.
+
+The read-only list shows full IDs, UTC completion times and locations. A unique match shows the current line and description. Other records show the saved location and status (`stale`, `ambiguous` or `inactive marker`). Reopen a record to clear it. Otherwise a returning unique match inherits the completion.
+
+Hunt, Rescue recommendations and refreshed statistics exclude unique completed matches. Run `stats --refresh` to rebuild counts. Hunt's `--show-completed` requires adoption and shows a separate preview with full IDs. It respects path, marker, assignee and search filters and can be combined with `--show-hidden`. Neither preview changes unfinished totals.
+
+Hunt and Rescue summaries count unique completed matches across the project before view filters. Rescue JSON includes `data.tasks.completedCount` only when positive. Completed records and their descriptions stay out of task items and recommendations. Stale and ambiguous records generate warnings and never hide live tasks.
 
 ## Temporary task filters
 

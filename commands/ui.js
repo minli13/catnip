@@ -8,6 +8,7 @@ import { readSettings } from '../lib/settings.js';
 import { buildRescueReport } from '../lib/rescue.js';
 import { hideTask } from '../lib/todos.js';
 import { restoreTask } from '../lib/task-visibility.js';
+import { completeTask, reopenTask } from '../lib/task-completion.js';
 import { isInteractiveTerminal } from '../lib/ui/terminal.js';
 import { TuiApp } from '../lib/ui/app.js';
 
@@ -20,6 +21,8 @@ export function createUiServices() {
         rescue: buildRescueReport,
         hideTask,
         restoreTask,
+        completeTask,
+        reopenTask,
         openEditor: (projectPath) => {
             const child = pounceAction(projectPath);
             if (!child) throw new Error('Unable to open the configured editor.');

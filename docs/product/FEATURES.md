@@ -22,7 +22,7 @@ Use the [product vision](PRODUCT.md) for scope and the [CLI reference](../refere
 | F16 | Optional AI | Explicit opt-in, preview selected inputs, redact secrets, label generated advice; offline core unchanged | Proposed |
 | F17 | [Task visibility](../reference/CLI_SPEC.md#individual-task-visibility) | Include or exclude paths, search text and local assignees, persist hide rules and restore hidden tasks. Keep counts and recommendations consistent across views. Plan completion and reopening separately without editing scanned projects. | Implemented locally, unreleased |
 | F18 | [Interactive recovery](../reference/CLI_SPEC.md#welcome-menu) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | Released in v1.1.0 |
-| F19 | Task completion | Explicitly complete and reopen tasks locally, preserve source files and distinguish completion from hiding across views. | Proposed |
+| F19 | Task completion | Explicitly complete and reopen tasks locally, preserve source files and distinguish completion from hiding across views. | Implemented locally, unreleased |
 | F20 | Project history | Compare bounded local snapshots and explain gaps without inferring completion from absence. | Proposed |
 | F21 | Read-only GitHub | Retrieve selected repository context on request, protect local data and preserve offline operation. | Proposed |
 

@@ -64,6 +64,12 @@ When Rescue finishes for the active project, update Tasks from the same report. 
 
 In Tasks use ↑/↓ to select and `d` to request hiding. Press `v` to toggle the project's full hidden list, including stale rules. Select a rule and press `r` to restore. Enter confirms and Esc cancels. Duplicate matches stay visible. Changes refresh the project and retain session filters. Hiding never completes a task.
 
+#### Task completion
+
+In Tasks, select a unique open task with ↑/↓ and press `m` to mark it complete locally. Restore a hidden task first. Press `l` (lowercase L) to review all completion records for this project, regardless of session filters. Press `r` on a record to reopen it by ID, including stale, ambiguous and inactive records. The confirmation shows the saved completion time. Enter confirms and Esc cancels. From the list, `l` or Esc returns to open tasks.
+
+Completion and reopening refresh the overview, Tasks and any open Rescue report while retaining session filters. Visible counts reflect the current filters. Hidden and completed counts reflect unique project matches. Only a successful explicit completion shows the excited mascot. Refresh, empty results, cancellation, failed writes and reopening do not trigger it.
+
 #### Temporary task filters
 
 - Show scan warnings in Tasks, the overview and Rescue. Keep separate rows for multiple records at the same file and line. Display parenthesized assignees with their tasks. Row keys distinguish entries within the current view and have no persistent meaning.

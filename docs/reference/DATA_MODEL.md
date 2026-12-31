@@ -38,6 +38,16 @@ An adopted schema-v1 project may have a `hiddenTasks` array. Each rule contains 
 
 Older entries need no migration. Removing the last rule drops the field. Registry locking and count invalidation follow saved path rules below. Den JSON omits the field. Invalid hidden rules trigger a scan warning and leave tasks visible. Restore a valid registry backup before editing visibility.
 
+## Completed tasks
+
+An adopted schema-v1 project may have a private `completedTasks` array. Each entry uses the hidden rule's `id`, `file`, `marker` and `line` fields plus `completedAt`, a UTC timestamp in JavaScript ISO format. IDs must be unique and disjoint from hidden IDs. No descriptions or source contents are stored. Den JSON omits the array.
+
+Completion requires a fresh unique open match. Reopening removes the record by full ID even when its source is unavailable. Removing the last record drops the field. Both edits recheck the project, filters and both rule sets under the registry lock and invalidate the scan timestamp and count. Archiving preserves records. Forgetting removes them with the project.
+
+Missing arrays need no migration. Invalid or conflicting completion records block lifecycle edits and exclude the project's count from statistics. Preserve the registry and restore a known-good backup before retrying.
+
+For projects with completion records, a refresh sets the private flag `summary.completionAware` to `true`. Version 1.2.0 preserves the records but replaces the summary without this flag and counts completed matches as unfinished. Catnip omits such unmarked counts and requests `stats --refresh`. Current Den JSON omits the flag and the records. Version 1.2.0 Den JSON exposes completion metadata.
+
 ## Saved task paths
 
 An adopted schema-v1 project may have `taskFilters` such as `{"include":[],"exclude":["docs/archive/**"]}`. Both arrays contain unique normalized project-relative patterns. Absence means no defaults. Existing registries need no rewrite. The final removal drops the optional field. Archiving retains rules, forgetting the entry removes them, and `den --json` omits this internal field.

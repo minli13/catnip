@@ -51,7 +51,7 @@ export async function huntAction(directory = process.cwd(), options = {}) {
         throw error;
     }
     const { files, todos, warnings, groups } = result;
-    const filtered = result.pathFilters || result.assignee || result.search || result.hiddenCount;
+    const filtered = result.pathFilters || result.assignee || result.search || result.hiddenCount || result.completedCount;
     if (filtered) {
         progress.stop(`Found ${todos.length} matching item(s).`);
         console.log(taskFilterSummary(result, todos.length));
@@ -69,6 +69,7 @@ export async function huntAction(directory = process.cwd(), options = {}) {
         : [...todos];
 
     if (options.showHidden) displayTodos.push({ group: `Hidden tasks (${result.shownHidden.length})` }, ...result.shownHidden);
+    if (options.showCompleted) displayTodos.push({ group: `Completed tasks (${result.shownCompleted.length})` }, ...result.shownCompleted);
     for (const todo of displayTodos) {
         if (todo.group) {
             console.log(`\n${theme.heading(sanitizeText(todo.group))}`);
@@ -76,7 +77,7 @@ export async function huntAction(directory = process.cwd(), options = {}) {
         }
         const file = sanitizeText(todo.file);
         const text = sanitizeText(todo.text);
-        const id = options.showIds || todo.hidden ? `[${todo.id}] ${todo.ambiguous ? '(ambiguous) ' : ''}` : '';
+        const id = options.showIds || todo.hidden || todo.completed ? `[${todo.id}] ${todo.ambiguous ? '(ambiguous) ' : ''}` : '';
         const owner = id && todo.ref && todo.assignee ? ` (@${todo.assignee})` : '';
         console.log(`${id}${theme.heading(file)}:${todo.line} ${formatTag(todo.tag, theme)}${owner} ${text}`);
     }
