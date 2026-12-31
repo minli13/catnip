@@ -1,6 +1,6 @@
 # Local data model
 
-Use an OS-appropriate per-user application data directory. Catnip stores versioned registry and settings JSON separately from the existing configuration path for compatibility; no database is needed until measured demand. Never write metadata into scanned repositories by default.
+Catnip stores the registry and settings under the user's home directory in `.catnip/registry.json` and `.catnip/settings.json`. The saved projects root remains in `.catniprc.json`. Never write metadata into scanned repositories by default.
 
 ```json
 {
@@ -20,7 +20,9 @@ Use an OS-appropriate per-user application data directory. Catnip stores version
 }
 ```
 
-Lifecycle enum: planned, in-progress, paused, completed, archived. Priority: low, normal, high. Summary cache includes scannedAt, activityAt (nullable), activitySource, languages, taskCounts, warnings, partial. Activity class derived at read time. Missing paths retain registry metadata and show unavailable. Canonicalize paths using realpath; handle platform case semantics; duplicate IDs never reused.
+Project lifecycle values are planned, in-progress, paused, completed and archived. Priorities are low, normal and high. A statistics refresh stores `scannedAt`, nullable `activityAt`, `activitySource`, `activityClass`, `taskCounts`, `warnings` and `partial`. Cached statistics reuse that activity class and calculate freshness at read time. Missing paths retain registry metadata. Adoption uses the canonical path and assigns a UUID.
+
+The settings model includes `scanDepth`, `maxFileSize` and `ignorePatterns`. Task discovery currently uses its own traversal limits and the project root's Git ignore rules. Use saved task paths to narrow results.
 
 Config defaults: activity boundaries 7/30/60 days, scan depth 1, max file size 1 MiB, ignore patterns, editor executable and argument array, color auto, animation auto. Color supports `auto` (follow terminal detection), `always` (force styling), and `never` (disable styling); `NO_COLOR`, `--no-color`, and `--plain` override the saved preference. Animation supports `auto` (follow terminal detection), `always` (request animation whenever interactive), and `never` (use a static progress frame); `--plain`, non-TTY output, and JSON mode disable animation. Validate before writes. Use atomic replacement and locking or conflict detection for concurrent writers; preserve corrupt data for recovery rather than resetting silently. Migrate schema explicitly; test round trips. Notes are plain text, not executable instructions. Registry and settings writes use Catnip-owned storage and never delete source projects.
 
@@ -30,4 +32,20 @@ Scratch notes stay in creation order. The note service resolves a full note ID w
 
 An edit preserves `id`, `createdAt`, omitted fields and position. A changed note gains an optional ISO timestamp `updatedAt`. Schema-v1 notes without it need no migration. An unchanged edit skips the write. Set `next` to `null` to clear it. Removing the last array entry reveals the preceding note, or leaves no latest note.
 
-JSON command results: `{schemaVersion, command, data, warnings, partial}`. Fatal errors use stderr and nonzero exit code. No API keys in registry.
+## Hidden tasks
+
+An adopted schema-v1 project may have a `hiddenTasks` array. Each rule contains only `id`, project-relative `file`, `marker` and the positive `line` at hide time. The ID is the lowercase SHA-256 hex digest of a JSON array containing project ID, relative file, marker, trimmed description with whitespace runs collapsed to one space, and canonical assignee (fallback to reference or empty string). Line numbers are display hints. Current descriptions and lines come from unique live matches. Scans never rewrite rules.
+
+Older entries need no migration. Removing the last rule drops the field. Registry locking and count invalidation follow saved path rules below. Den JSON omits the field. Invalid hidden rules trigger a scan warning and leave tasks visible. Restore a valid registry backup before editing visibility.
+
+## Saved task paths
+
+An adopted schema-v1 project may have `taskFilters` such as `{"include":[],"exclude":["docs/archive/**"]}`. Both arrays contain unique normalized project-relative patterns. Absence means no defaults. Existing registries need no rewrite. The final removal drops the optional field. Archiving retains rules, forgetting the entry removes them, and `den --json` omits this internal field.
+
+Recheck ID, canonical path and previous rules under the registry lock before rule edits or refreshed summary writes. Rule edits invalidate `summary.taskCounts` and `summary.scannedAt` together while preserving other metadata. A stale scan cannot restore obsolete counts. Malformed rules block use and editing of those defaults. Preserve the original registry, restore a known-good copy or repair only the affected field offline after backing it up. Hunt and Rescue can temporarily bypass rules with `--all-tasks`.
+
+Cached and refreshed statistics treat a partial flag or nonempty scan warnings as evidence of an incomplete scan. The timestamp determines freshness independently. A missing timestamp or unavailable count makes the total incomplete.
+
+Cached statistics validate saved paths and hidden rules before counting a project. Malformed rules produce a project warning and exclude that count from the total. Preserve the scan timestamp and registry contents. Hidden rules reject absolute paths, parent traversal, blank markers and marker control characters.
+
+JSON command results: `{schemaVersion, command, data, warnings, partial}`. Rescue keeps task references and normalized assignees in memory for dashboard use. Schema-v1 task items still serialize only `file`, `line`, `marker` and `text`. Fatal errors use stderr and nonzero exit code. No API keys in registry.

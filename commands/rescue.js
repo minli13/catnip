@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { getProjectActivity, getProjectActivityDetails } from '../lib/activity.js';
 import { sanitizeText } from '../lib/output.js';
-import { renderJson, renderMarkdownRescue, writeReport } from '../lib/reports.js';
+import { renderJson, renderMarkdownRescue, taskFilterSummary, writeReport } from '../lib/reports.js';
 import { buildRescueReport } from '../lib/rescue.js';
 import { createTheme } from '../lib/ui/theme.js';
 import { resultMascot } from '../lib/ui/mascots.js';
@@ -29,7 +29,7 @@ export async function rescueAction(project = process.cwd(), options = {}) {
     try {
         report = await buildRescueReport(project, options);
     } catch (error) {
-        if (error.code !== 'CATNIP_INVALID_PROJECT') throw error;
+        if (!['CATNIP_INVALID_PROJECT', 'CATNIP_INVALID_PATTERN', 'CATNIP_INVALID_SEARCH', 'CATNIP_INVALID_ASSIGNEE'].includes(error.code)) throw error;
         console.error(theme.error(sanitizeText(error.message)));
         process.exitCode = 2;
         return;
@@ -54,6 +54,7 @@ export async function rescueAction(project = process.cwd(), options = {}) {
     if (shouldShowGitStatus(data.git.branch, data.git.status)) console.log(`Git status: ${data.git.status ? 'has uncommitted changes' : 'clean'}`);
     for (const warning of report.warnings) console.log(theme.warning(`Warning: ${sanitizeText(warning)}`));
     console.log(`Unfinished markers: ${data.tasks.count}`);
+    if (data.tasks.pathFilters || data.tasks.assignee || data.tasks.search || data.tasks.hiddenCount) console.log(taskFilterSummary(data.tasks, data.tasks.count));
     console.log(`Stack: ${data.intelligence.stack.languages.concat(data.intelligence.stack.frameworks).join(', ') || 'unknown'}`);
     console.log(`README: ${data.intelligence.readme.present ? 'present' : 'missing'} | Tests: ${data.intelligence.tests.present ? 'present' : 'not detected'} | Docs: ${data.intelligence.docs.present ? 'present' : 'not detected'}`);
     if (data.latestNote) console.log(`Latest note: ${sanitizeText(data.latestNote.text)}${data.latestNote.next ? ` | next: ${sanitizeText(data.latestNote.next)}` : ''}`);

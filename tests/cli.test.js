@@ -3,8 +3,8 @@ import test from 'node:test';
 import metadata from '../package.json' with { type: 'json' };
 
 import { createProgram } from '../lib/cli.js';
-import { validateGroupBy } from '../commands/hunt.js';
-import { validateExportFormat } from '../commands/rescue.js';
+import { huntAction, validateGroupBy } from '../commands/hunt.js';
+import { rescueAction, validateExportFormat } from '../commands/rescue.js';
 import { createTheme } from '../lib/ui/theme.js';
 import { DEFAULT_SETTINGS } from '../lib/settings.js';
 
@@ -16,7 +16,7 @@ test('CLI program registers the Phase 1 commands and help text', () => {
     const program = createProgram();
     const commandNames = program.commands.map((command) => command.name()).sort();
 
-    assert.deepEqual(commandNames, ['adopt', 'config', 'den', 'hunt', 'pounce', 'rescue', 'scratch', 'stats', 'stray', 'ui']);
+    assert.deepEqual(commandNames, ['adopt', 'config', 'den', 'filters', 'hunt', 'pounce', 'rescue', 'scratch', 'stats', 'stray', 'tasks', 'ui']);
     assert.match(program.helpInformation(), /stray/);
     assert.match(program.helpInformation(), /hunt/);
     assert.match(program.helpInformation(), /rescue/);
@@ -180,10 +180,22 @@ test('hunt and rescue expose Phase 3 options and optional project paths', () => 
     const rescue = program.commands.find((command) => command.name() === 'rescue');
 
     assert.deepEqual(hunt.options.map((option) => option.long).sort(), [
-        '--filter-marker', '--group-by', '--marker',
+        '--all-tasks', '--assignee', '--exclude', '--filter-marker', '--group-by', '--include', '--marker', '--search', '--show-hidden', '--show-ids',
     ]);
-    assert.deepEqual(rescue.options.map((option) => option.long).sort(), ['--export', '--json', '--output']);
+    assert.deepEqual(rescue.options.map((option) => option.long).sort(), ['--all-tasks', '--assignee', '--exclude', '--export', '--include', '--json', '--output', '--search']);
     assert.equal(rescue.registeredArguments[0].required, false);
+});
+
+test('F17.1 both actions explain invalid path filters and return usage errors', async (t) => {
+    const prior = process.exitCode;
+    t.after(() => { process.exitCode = prior; });
+    const errors = t.mock.method(console, 'error', () => {});
+    for (const action of [huntAction, rescueAction]) {
+        process.exitCode = 0;
+        await action('tests/fixtures/hunt-project', { include: ['../outside'] });
+        assert.equal(process.exitCode, 2);
+        assert.match(errors.mock.calls.at(-1).arguments[0], /Invalid --include/);
+    }
 });
 
 test('Phase 3 option validators reject unsupported values', () => {

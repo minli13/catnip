@@ -1,6 +1,6 @@
 # Feature requirements
 
-See the [changelog](../../CHANGELOG.local.md) for launch history. Verify individual criteria against code and tests. See the [roadmap](ROADMAP.md) for priorities and the [backlog](BACKLOG.md) for proposals.
+Use the [product vision](PRODUCT.md) for scope and the [CLI reference](../reference/CLI_SPEC.md) for current commands. Proposed features still require review.
 
 | ID | Feature | Acceptance criteria | Status |
 |---|---|---|---|
@@ -20,14 +20,17 @@ See the [changelog](../../CHANGELOG.local.md) for launch history. Verify individ
 | F14 | TUI | Keyboard navigation, search, detail/task/note panels, refresh and error states; responsive layout and terminal styling follow [DESIGN_SYSTEM](../reference/DESIGN_SYSTEM.md) | Launch |
 | F15 | Release | Clean install, cross-platform CI, documented commands and npm package smoke test | Launch |
 | F16 | Optional AI | Explicit opt-in, preview selected inputs, redact secrets, label generated advice; offline core unchanged | Proposed |
-| F17 | [Task visibility](../features/F17-task-visibility.md) | Include or exclude paths, search text and local assignees, persist hide rules and restore hidden tasks. Keep counts and recommendations consistent across views. Plan completion and reopening separately without editing scanned projects. | Proposed |
-| F18 | [Interactive recovery](../features/F18-interactive-recovery.md) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | v1.1.0 candidate |
+| F17 | [Task visibility](../reference/CLI_SPEC.md#individual-task-visibility) | Include or exclude paths, search text and local assignees, persist hide rules and restore hidden tasks. Keep counts and recommendations consistent across views. Plan completion and reopening separately without editing scanned projects. | Implemented locally, unreleased |
+| F18 | [Interactive recovery](../reference/CLI_SPEC.md#welcome-menu) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | Released in v1.1.0 |
+| F19 | Task completion | Explicitly complete and reopen tasks locally, preserve source files and distinguish completion from hiding across views. | Proposed |
+| F20 | Project history | Compare bounded local snapshots and explain gaps without inferring completion from absence. | Proposed |
+| F21 | Read-only GitHub | Retrieve selected repository context on request, protect local data and preserve offline operation. | Proposed |
 
-## v1.1.0 candidate extensions to launch features
+## Extensions released in v1.1.0
 
 | ID | Scope | Acceptance criteria |
 | --- | --- | --- |
-| F09 | [Library management](../features/F09-project-removal.md) | Expose archive and removal in the dashboard. Preserve metadata on archive. Require explicit consent for removal and protect project files on every path. |
-| F10 | [Scratch management](../features/F10-scratch-management.md) | Edit or delete a selected note in the CLI and dashboard. Preserve creation time, confirm deletion and refresh the latest note in rescue and the dashboard. |
+| F09 | [Library management](../reference/TUI_SPEC.md#dashboard-implementation-contract) | Expose archive and removal in the dashboard. Preserve metadata on archive. Require explicit consent for removal and protect project files on every path. |
+| F10 | [Scratch management](../reference/TUI_SPEC.md#scratch-note-safety) | Edit or delete a selected note in the CLI and dashboard. Preserve creation time, confirm deletion and refresh the latest note in rescue and the dashboard. |
 
 Activity defaults: active 0–7 days; idle 8–30; sleeping 31–60; dormant 61+. Unknown dates remain unknown. Lifecycle status is independently assigned by the user. A project is not automatically marked abandoned or complete.

@@ -4,6 +4,7 @@ import { renderToString } from 'ink';
 import stringWidth from 'string-width';
 
 import { createTuiController } from '../lib/ui/controller.js';
+import { createUiServices } from '../commands/ui.js';
 import { isNarrowTerminal } from '../lib/ui/layout.js';
 import { createTheme } from '../lib/ui/theme.js';
 import {
@@ -420,6 +421,194 @@ test('F09-R04 refresh clears obsolete archive notices', async () => {
     await controller.refresh();
     assert.deepEqual(controller.getState().visibleProjects, [project]);
     assert.equal(controller.getState().libraryMessage, null);
+});
+
+test('F17.2 keyboard filters share real task results across refresh, overview and Rescue', async () => {
+    const projects = [makeProject({ path: 'tests/fixtures/hunt-project' }), makeProject({ id: 'two', path: '/second' })];
+    const services = createUiServices();
+    const controller = createTuiController(makeServices(projects, {
+        loadProjectReport: (path, filters) => {
+            if (path === projects[0].path) return services.loadProjectReport(path, filters);
+            assert.equal(filters, undefined);
+            return makeReport(projects[1]);
+        },
+        rescue: services.rescue,
+    }));
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    const render = (screen, width = 80) => renderedText(screen({ state: controller.getState(), width, theme }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    press('h');
+    press('f');
+    press('src\\**');
+    press('', { downArrow: true });
+    press('docs/**');
+    press('', { downArrow: true });
+    press('', { tab: true });
+    press('src/**');
+    assert.match(render(TasksScreen, 34), /> exclude  src/);
+    await press('', { return: true });
+    assert.match(render(TasksScreen), /1 of 3 visible/);
+    assert.match(render(TasksScreen), /docs\/notes.md/);
+    assert.doesNotMatch(render(TasksScreen), /wire the parser/);
+    await press('R');
+    press('', { escape: true });
+    assert.match(render(ProjectOverview), /exclude src/);
+    await press('r');
+    assert.match(render(RescueScreen), /Start with HACK/);
+    press('h');
+    press('f');
+    press('', { downArrow: true });
+    press('', { tab: true });
+    await press('', { return: true });
+    assert.match(render(TasksScreen), /No tasks match/);
+    press('', { escape: true });
+    assert.match(render(RescueScreen), /0 of 3 visible/);
+    assert.doesNotMatch(render(RescueScreen), /Start with HACK/);
+    press('', { escape: true });
+    press('', { escape: true });
+    await controller.moveSelection(1, true);
+    assert.equal(controller.getState().detail.project.id, 'two');
+    await controller.moveSelection(-1, true);
+    assert.match(render(ProjectOverview), /0 of 3 visible/);
+    await controller.openSelected();
+    press('h');
+    await press('c');
+    assert.equal(controller.getState().detail.tasks.todos.length, 3);
+    assert.doesNotMatch(render(TasksScreen), /c clear/);
+});
+
+test('F17.2 filter editing captures shortcuts, validates drafts and survives failed scans', async () => {
+    const project = makeProject();
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport: (_, filters) => {
+            if (filters) throw new Error('Unavailable');
+            return makeReport(project);
+        },
+    }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showTasks();
+    const press = (input, key = {}) => handleTuiInput(input, key, controller.getState(), controller, assert.fail);
+    press('f');
+    for (const character of 'qRc?f/***') press(character);
+    await press('', { return: true });
+    assert.match(controller.getState().filterError, /Invalid --include/);
+    press('', { backspace: true });
+    await press('', { return: true });
+    const state = controller.getState();
+    assert.equal(state.filterError, 'Unavailable');
+    assert.equal(state.filterDraft[0].value, 'qRc?f/**');
+    const text = renderToString(TasksScreen({ state, theme, width: 34 }), { columns: 34 });
+    assert.ok(text.split('\n').every((line) => stringWidth(line) <= 34));
+    assert.match(text, /Unavailable/);
+    press('', { escape: true });
+    assert.equal(controller.getState().screen, 'tasks');
+    assert.equal(controller.getState().filterDraft, null);
+    assert.equal(controller.getState().detail.tasks.todos.length, 1);
+});
+
+test('F17-R04 late Rescue updates Tasks and follows the selected ID or falls back to the first row', async () => {
+    const project = makeProject();
+    for (const filtered of [false, true]) {
+        const report = (ids) => makeReport(project, { data: { tasks: {
+            ...(filtered && { pathFilters: { saved: true, include: ['src/**'], exclude: [], total: ids.length } }),
+            count: ids.length, items: ids.map((id) => ({ id, file: 'src/app.js', marker: 'TODO', text: id, line: 1 })),
+        } } });
+        const pending = deferred();
+        const controller = createTuiController(makeServices([project], {
+            loadProjectReport: () => report(['a', 'b', 'c', 'd']),
+            rescue: () => pending.promise,
+        }));
+        await controller.loadLibrary();
+        await controller.openSelected();
+        const request = controller.rescueSelected();
+        controller.showTasks();
+        controller.moveTask(3);
+        pending.resolve(report(filtered ? ['a'] : ['b', 'd']));
+        await request;
+        const state = controller.getState();
+        assert.equal(state.detail.report, state.rescueReport);
+        assert.equal(state.taskIndex, filtered ? 0 : 1);
+        controller.requestVisibilityChange();
+        assert.equal(controller.getState().taskConfirm.task.id, filtered ? 'a' : 'd');
+    }
+});
+
+test('F17-R05 wrapped tasks keep selection and controls in the available terminal rows', () => {
+    const todos = Array.from({ length: 4 }, (_, index) => ({
+        file: 'src/components/cart/checkout-component.js', tag: 'TODO', line: index + 1, text: 'discounts '.repeat(18),
+    }));
+    const tasks = { count: 4, search: { query: 'discounts', total: 8 } };
+    const detail = { tasks: { todos, warnings: ['Check the hidden list for stale rules.'] }, report: { data: { tasks } } };
+    for (const taskIndex of [0, 2, 3]) {
+        const node = TasksScreen({ state: { taskIndex, detail }, theme, width: 34, height: 24 });
+        const output = renderToString(node, { columns: 34 });
+        assert.ok(output.split('\n').length <= 21);
+        assert.match(output, /> TODO/);
+        assert.match(output, new RegExp('js:' + (taskIndex + 1)));
+        assert.match(output, /d hide/);
+        assert.match(output, /Warning/);
+        assert.match(output, /Search/);
+    }
+    detail.tasks.hidden = [{ ...todos[0], id: 'a'.repeat(64), status: 'hidden', text: 'long '.repeat(200) }];
+    detail.tasks.warnings = Array(12).fill('A stale rule needs attention.');
+    const state = { taskIndex: 0, detail, showHidden: true };
+    const output = renderToString(TasksScreen({ state, theme, width: 34, height: 14 }), { columns: 34 });
+    assert.ok(output.split('\n').length <= 11);
+    assert.match(output, /> \[hidden a{12}\]/);
+    assert.match(output, /Warnings in overview/);
+    assert.match(output, /…/);
+    assert.match(output, /r restore/);
+});
+
+test('F17.2 a late Rescue cannot replace a filter and a new dashboard starts unfiltered', async () => {
+    const project = makeProject();
+    const pending = deferred();
+    const services = makeServices([project], {
+        rescue: () => pending.promise,
+        loadProjectReport: (_, filters) => filters ? makeReport(project, { data: {
+            tasks: { count: 0, items: [], pathFilters: { ...filters, total: 1 } }, nextStep: 'Read the README.',
+        } }) : makeReport(project),
+    });
+    const controller = createTuiController(services);
+    await controller.loadLibrary();
+    await controller.openSelected();
+    const request = controller.rescueSelected();
+    controller.showTasks();
+    controller.beginFilters();
+    controller.editFilter('insert', 'docs/**');
+    await controller.applyFilters();
+    pending.resolve(makeReport(project));
+    await request;
+    controller.back();
+    assert.equal(controller.getState().rescueReport.data.tasks.count, 0);
+    assert.equal(controller.getState().rescueReport.data.nextStep, 'Read the README.');
+    const restarted = createTuiController(services);
+    await restarted.loadLibrary();
+    await restarted.openSelected();
+    assert.equal(restarted.getState().detail.tasks.todos.length, 1);
+});
+
+test('F17.2 cancelling an in-flight filter ignores late results and preserves the previous view', async () => {
+    const project = makeProject();
+    const pending = deferred();
+    const controller = createTuiController(makeServices([project], {
+        loadProjectReport: (_, filters) => filters ? pending.promise : makeReport(project),
+    }));
+    await controller.loadLibrary();
+    await controller.openSelected();
+    controller.showTasks();
+    controller.beginFilters();
+    controller.editFilter('insert', 'docs/**');
+    const applying = controller.applyFilters();
+    assert.equal(controller.getState().filterBusy, true);
+    handleTuiInput('', { escape: true }, controller.getState(), controller, assert.fail);
+    pending.resolve(makeReport(project, { data: { tasks: { count: 0, items: [] } } }));
+    await applying;
+    assert.equal(controller.getState().detail.tasks.todos.length, 1);
+    await controller.refresh();
+    assert.equal(controller.getState().detail.tasks.todos.length, 1);
 });
 
 test('refresh preserves the current screen and reloads the selected project', async () => {

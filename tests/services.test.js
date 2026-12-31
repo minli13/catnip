@@ -13,6 +13,8 @@ import { readConfig, resetProjectsRoot, writeConfig } from '../lib/config.js';
 import { sanitizeText } from '../lib/output.js';
 import { reportFatalError } from '../lib/cli.js';
 import { inspectProject } from '../lib/intelligence.js';
+import { buildRescueReport } from '../lib/rescue.js';
+import { renderJson, renderMarkdownRescue } from '../lib/reports.js';
 import { directoryIssue } from '../lib/ui/directory.js';
 
 const fixtureRoot = path.resolve('tests/fixtures');
@@ -57,6 +59,56 @@ test('findTodos discovers supported markers and ignores node_modules', async () 
     } finally {
         await rm(target, { recursive: true, force: true });
     }
+});
+
+test('F17.1 combines path rules with marker filters and grouping without changing later scans', async () => {
+    const root = path.join(fixtureRoot, 'hunt-project');
+    const include = ['src\\**\\a?p.js', './docs/*.md'];
+    assert.equal((await findTodos(root, { include })).todos.length, 3);
+    const result = await findTodos(root, {
+        include, exclude: ['unused/**', '**/notes.md'], filterMarker: 'TODO', groupBy: 'file',
+    });
+    assert.deepEqual(Object.keys(result.groups), ['src/app.js']);
+    assert.deepEqual(result.todos.map((todo) => todo.tag), ['TODO']);
+    const all = await findTodos(root);
+    assert.equal(all.todos.length, 3);
+    assert.equal('pathFilters' in all, false);
+});
+
+test('F17.1 rejects invalid relative patterns before traversal', async () => {
+    for (const pattern of ['', ' ', '../x', '/src', 'C:\\app', 'a//b', 'x/**.js', 'a\nb']) {
+        await assert.rejects(findTodos(fixtureRoot, { exclude: pattern }), {
+            code: 'CATNIP_INVALID_PATTERN', message: /--exclude.*project-relative/,
+        });
+    }
+});
+
+test('F17.1 Rescue counts and recommends visible tasks only, retaining project evidence', async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-paths-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const options = { registryPath: path.join(root, 'registry.json'), include: ['**/*.js'] };
+    await writeFile(path.join(root, 'README.md'), '# Example\n');
+    await writeFile(path.join(root, '.gitignore'), 'ignored.js\n');
+    for (const name of ['ignored.js', 'secrets.js']) await writeFile(path.join(root, name), '// FIXME protected');
+    const empty = await buildRescueReport(root, options);
+    assert.match(renderMarkdownRescue(empty), /No unfinished tasks found/);
+    await mkdir(path.join(root, 'src', 'cart'), { recursive: true });
+    const file = path.join(root, 'src', 'cart', 'app.js');
+    await writeFile(file, '// TODO visible');
+    await writeFile(path.join(root, 'old.js'), '// FIXME obsolete');
+    const report = await buildRescueReport(root, { ...options, exclude: ['old.js'] });
+    const { data } = JSON.parse(renderJson(report));
+    assert.equal(data.tasks.count, 1);
+    assert.equal(data.tasks.items.length, 1);
+    assert.equal(data.tasks.pathFilters.total, 2);
+    assert.match(data.nextStep, /visible/);
+    assert.equal(data.intelligence.readme.present, true);
+    assert.match(renderMarkdownRescue(report), /--exclude "old.js"/);
+    const hidden = await buildRescueReport(root, { ...options, include: ['src/*.js'] });
+    assert.equal(hidden.data.tasks.count, 0);
+    assert.doesNotMatch(hidden.data.nextStep, /visible|obsolete/);
+    assert.match(renderMarkdownRescue(hidden), /No tasks matched/);
+    assert.equal(await readFile(file, 'utf8'), '// TODO visible');
 });
 
 test('findTodos supports extended markers, unchecked Markdown tasks, filtering, and grouping', async () => {
@@ -384,6 +436,7 @@ test('findTodos excludes credential files', async () => {
 
         assert.equal(result.todos.length, 0);
         assert.equal(result.files.length, 0);
+        assert.equal((await findTodos(target, { include: ['**'] })).todos.length, 0);
     } finally {
         await rm(target, { recursive: true, force: true });
     }
@@ -418,6 +471,7 @@ test('findTodos excludes symlinked files from the scan', async (t) => {
             return;
         }
 
+        assert.equal((await findTodos(target, { include: ['**'] })).todos.length, 0);
         const result = await findTodos(target);
         assert.equal(result.todos.length, 0);
         assert.equal(result.files.length, 0);

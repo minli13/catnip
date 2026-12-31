@@ -6,6 +6,8 @@ import { addNote, editNote, removeConfirmedNote } from '../lib/notes.js';
 import { changeLifecycle, listProjects, removeConfirmedProject } from '../lib/registry.js';
 import { readSettings } from '../lib/settings.js';
 import { buildRescueReport } from '../lib/rescue.js';
+import { hideTask } from '../lib/todos.js';
+import { restoreTask } from '../lib/task-visibility.js';
 import { isInteractiveTerminal } from '../lib/ui/terminal.js';
 import { TuiApp } from '../lib/ui/app.js';
 
@@ -14,8 +16,10 @@ export function createUiServices() {
         listProjects: () => listProjects(),
         changeLifecycle,
         removeConfirmedProject,
-        loadProjectReport: (projectPath) => buildRescueReport(projectPath),
-        rescue: (projectPath) => buildRescueReport(projectPath),
+        loadProjectReport: buildRescueReport,
+        rescue: buildRescueReport,
+        hideTask,
+        restoreTask,
         openEditor: (projectPath) => {
             const child = pounceAction(projectPath);
             if (!child) throw new Error('Unable to open the configured editor.');

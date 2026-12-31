@@ -4,9 +4,13 @@ Use Node.js's built-in test runner (`node:test`) and strict assertions (`node:as
 
 ## Current repository baseline
 
-The repository runs its deterministic baseline through `npm test`. The test harness covers discovery, nested non-Git activity detection, Git-result handling, configuration recovery, CLI registration, TODO/FIXME/HACK scanning with dependency-directory exclusions, interactive stray prompt outcomes through injected prompt doubles, symlink exclusion, and read-only scan behavior. Vitest remains optional future work and is not required for Phase 1.
+Run `npm test` for the baseline and `node --test "tests/*.test.js"` for all top-level test files. Record skipped cases separately, especially platform-dependent filesystem tests. Use deterministic Git doubles and check real CLI behavior in a disposable fixture.
 
-The current sandbox does not allow child processes to spawn from inside the Node test process, so Git fixture tests use deterministic Git-runner doubles. Production Git subprocess behavior is separately smoke-tested through the CLI.
+## Task visibility
+
+Run `node --test tests/filters.test.js tests/tui-controller.test.js tests/services.test.js tests/cli.test.js`. Check saved and temporary paths, description search, assignee precedence, hidden IDs, duplicates, stale rules, cache invalidation and recovery with earlier schema-v1 entries. Compare visible tasks and advice across Hunt, Rescue, dashboard and refreshed statistics under equivalent filters.
+
+In a disposable profile, hide and restore a unique task. Check that temporary filters preserve the registry and that project files stay unchanged. At wide and narrow terminal widths, open Tasks while Rescue loads, move the selection and check that a delayed report keeps the correct row selected. Include wrapped descriptions, warnings and an oversized hidden row. Verify confirmation, cancellation and terminal restoration.
 
 ## Dashboard library management
 

@@ -2,7 +2,7 @@
 
 All TUI and prompt design uses [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the source of truth for tokens, mascot states, accessibility, color capability detection, plain mode, width handling and lifecycle cleanup.
 
-Phase 2: @clack/prompts welcome menu with Find strays, Hunt tasks, Rescue project, My den, Settings (unavailable features hidden until implemented). Arrow keys, Enter, Escape; cancellation returns to menu or exits cleanly. Direct commands always remain available.
+The Clack welcome menu offers Find strays, Hunt tasks, Rescue a project and Exit. Use the arrow keys and Enter to choose an action. Escape backs out of nested prompts. Direct commands always remain available.
 
 Phase 5: Ink dashboard via `catnip ui`. The implementation provides a wide two-pane library/overview dashboard, narrow single-screen navigation, library/detail/task/notes/settings/help/rescue views, keyboard actions, search, refresh, cancellation, stale-request protection, C0/C1 control sanitization, terminal-cell-aware grapheme wrapping, semantic Ink theme styling, async error handling, and non-TTY fallback. Rescue uses a shared structured report service and renders its guidance inside Ink. Live terminal verification remains outstanding.
 
@@ -38,7 +38,7 @@ The mockup below is the wide-screen reference. The following contract makes its 
 | Manage project | Saved name, path, lifecycle, note count, tags and priority. Archive, restore or remove even if the folder is missing. | ↑/↓ select, Enter choose, `Esc` return to overview |
 | Remove from library | Show name, path, note count and permanent loss of saved metadata. Project files stay on disk. Default to Keep project. Reject a changed entry and keep it visible on failure. Success returns to the library with the nearest remaining selection or adoption guidance when empty. | ↑/↓ select, Enter choose, `Esc` keep project |
 | Archive or restore | Restore offers planned, in-progress, paused or completed. Both actions show name, path, status change and note count. Cancel is selected first. Only lifecycle changes. Archived projects remain visible by default. | ↑/↓ select, Enter choose, `Esc` back one screen |
-| Tasks | All discovered tasks with marker, relative file, line, and text; explain when none are found | `Esc` back to the screen that opened Tasks, `R` refresh |
+| Tasks | Visible tasks with marker, relative file, line and text. Show active paths, assignee and search. Distinguish no matches from no tasks. | ↑/↓ select, `d` hide, `v` toggle hidden, `r` restore in hidden list, `@` assignee, `u` clear assignee, `/` search, `x` clear search, `f` edit paths, `a` all paths, `c` restore paths, `Esc` back, `R` refresh |
 | Notes | Project, selected position, creation times, edited/latest markers, note text and next actions | ↑/↓ select, `n` new, `e` edit, `d` remove, `R` refresh, `Esc` back |
 | Note editor | Required text and optional next action. Edit starts with both fields prefilled. Empty the next action to clear it. | Tab or Shift+Tab switch fields, ←/→ or Home/End move, Backspace/Delete erase, Enter save, Esc cancel |
 | Settings | Current settings and a pointer to `catnip config` for edits not supported in the TUI | `Esc` return |
@@ -57,6 +57,24 @@ The rescue screen renders the structured report returned by the shared rescue se
 - While searching, `a` enters text. `Esc` clears the query within the current archive filter. `Enter` keeps the query and returns to navigation.
 - Show this behavior in the search UI with guidance such as `Esc clear search / return to projects`.
 - Keep search-mode input handling separate from global shortcuts.
+
+#### Individual task visibility
+
+When Rescue finishes for the active project, update Tasks from the same report. Keep the selected ID when it still identifies a unique row, otherwise select the first available row. Size the list using wrapped lines. On short screens, compact the controls and direct users to the overview for excess warnings or filter details. An ellipsis indicates a clipped selection.
+
+In Tasks use ↑/↓ to select and `d` to request hiding. Press `v` to toggle the project's full hidden list, including stale rules. Select a rule and press `r` to restore. Enter confirms and Esc cancels. Duplicate matches stay visible. Changes refresh the project and retain session filters. Hiding never completes a task.
+
+#### Temporary task filters
+
+- Show scan warnings in Tasks, the overview and Rescue. Keep separate rows for multiple records at the same file and line. Display parenthesized assignees with their tasks. Row keys distinguish entries within the current view and have no persistent meaning.
+
+- In Tasks, press `@` to edit one [local assignee](CLI_SPEC.md#local-assignees). Enter applies the handle, Esc cancels and Backspace erases. Submit an empty field or press `u` in Tasks to clear only the assignee. Keep it per project for this session through refresh, search and path changes. Show the active handle and count in Tasks, overview and Rescue.
+
+- Press `/` in Tasks to edit the project's [description search](CLI_SPEC.md#task-description-search). Enter applies it, Esc cancels and Backspace erases. Submit an empty field or press `x` in Tasks to clear the query. Search is independent of library search. Keep it through refresh, project switches and path changes for this session. The overview, Tasks and Rescue show the query and matching count.
+
+- In Tasks, press `f` to edit a copy of the current project's rules. Each row accepts one [project-relative glob](CLI_SPEC.md#temporary-task-filters). Use Tab to toggle include/exclude, ↑ and ↓ to move or add a row, and Backspace to erase. Empty rows are ignored. Printable shortcut keys enter text.
+- Enter applies the draft. Esc discards it or ignores a pending scan. Invalid rules and failed scans preserve the previous results and leave the draft editable. In Tasks, press `a` to search all eligible paths temporarily and `c` to restore project paths.
+- Start each session with [saved defaults](CLI_SPEC.md#saved-task-filters), labeled Saved. The editor works on temporary overrides only. An empty draft restores defaults. Keep overrides in memory by project ID through refresh and project switches. Show visible and total counts with active paths in Tasks, the overview and Rescue. Only visible tasks contribute to task-based advice. Do not change library search, archive filters, saved statistics or settings.
 
 #### Scratch note safety
 

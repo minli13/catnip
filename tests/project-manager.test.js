@@ -170,6 +170,24 @@ test('forget requires explicit confirmation and preserves notes on cancellation'
     }
 });
 
+test('F17.1 temporary Rescue filters leave cached and refreshed statistics intact', async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-filter-stats-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    t.mock.method(console, 'log', () => {});
+    const project = path.join(root, 'project');
+    const options = { registryPath: path.join(root, 'registry.json'), settingsPath: path.join(root, 'settings.json') };
+    await mkdir(project);
+    await writeFile(path.join(project, 'app.js'), '// TODO keep');
+    const { id } = adoptAction(project, options);
+    assert.equal((await statsAction({ ...options, refresh: true })).tasks, 1);
+    const before = await readFile(options.registryPath, 'utf8');
+    const report = await rescueAction(id, { ...options, exclude: ['**'] });
+    assert.equal(report.data.tasks.count, 0);
+    assert.equal(await readFile(options.registryPath, 'utf8'), before);
+    assert.equal((await statsAction(options)).tasks, 1);
+    assert.equal((await statsAction({ ...options, refresh: true })).tasks, 1);
+});
+
 test('project-manager commands adopt, edit, note, list, stats, pounce, and forget safely', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'catnip-manager-'));
     const projectPath = path.join(root, 'project');

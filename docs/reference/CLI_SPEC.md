@@ -6,7 +6,13 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 |---|---|
 | `catnip` | Open the interactive menu or show help otherwise. Successful scans offer related actions. Escape backs out of a nested prompt. Choose Exit to finish successfully or Ctrl+C to cancel. |
 | `catnip stray [directory]` | Find projects in a parent folder. Filter with `--days <days>`, sort with `--rank` or `--unrank`, or use `catnip stray --reset` to clear the saved root. |
-| `catnip hunt [directory]` | Scan the given directory or current directory. Repeat `--marker <marker>` to add markers or `--filter-marker <marker>` to filter. Group with `--group-by file` or `--group-by marker`. |
+| `catnip hunt [directory]` | Scan the given directory or current directory. Repeat `--marker <marker>` to add markers or `--filter-marker <marker>` to filter. Group with `--group-by file` or `--group-by marker`. Adopted projects support [`--show-ids` and `--show-hidden`](#individual-task-visibility). |
+| `catnip tasks hide <project> <task-id>` | Rescan and hide a unique task by full Hunt ID. |
+| `catnip tasks hidden <project>` | List all hide rules with IDs and current matches, independent of path filters. |
+| `catnip tasks restore <project> <task-id>` | Remove a rule by full ID even when the source is unavailable. |
+| `catnip filters list <id>` | Show the adopted project's saved task paths. |
+| `catnip filters add <id>` | Save one or more `--include <glob>` or `--exclude <glob>` rules. |
+| `catnip filters remove <id>` | Remove one or more exact rules using the same flags and patterns. |
 | `catnip rescue [project]` | Summarize a directory (default current directory). Use `--json` or `--export markdown`. Add `--output <path>` to write Markdown to a new file. |
 | `catnip adopt <path>` | Register a project with an optional `--name <name>`. |
 | `catnip den` | List projects. Filter with `--status`, `--tag`, `--favorite` or `--priority`. Use `--json` for structured output. |
@@ -27,6 +33,54 @@ Scratch commands accept one mode at a time. Specify `--edit` or `--remove` only 
 `stray` uses the explicit directory first, then a valid saved root, then interactive selection. Without a usable root or interactive input, it reports an error. It never silently assumes the current directory. Use `--days 31` for at least 31 days of inactivity. Any age filter, including `--days 0`, excludes projects with unknown activity dates.
 
 Global options include `--help`, `--version`, `--no-color` and `--plain`. To verify the installed npm version, run `npm list --global @minli13/catnip --depth=0`. The published 1.0.1 build reports 1.0.0 through `catnip --version`. The updated CLI reads its package version directly.
+
+## Local assignees
+
+Use `--assignee <handle>` once with `hunt` or `rescue`. For example, `catnip hunt . --assignee "@mandy" --filter-marker TODO` limits TODOs to one assignee. The leading ASCII `@` is optional. Handles match exactly without regard to case. Use letters, numbers or underscores, with optional internal dots or hyphens separating groups. Invalid or repeated values fail with exit code 2.
+
+Catnip checks the marker's parenthesized reference first, as in `TODO(mandy)` or `TODO(@mandy)`. Without a reference, it checks for a leading handle followed by whitespace, a colon, a comma or the end of the description. Examples include `FIXME @mandy: fix totals`, `TODO: @mandy check tax` and `- [ ] @mandy check receipts`. A later mention does not assign a task. A parenthesized reference takes precedence even if the description begins with another handle. Catnip uses no network or Git identity lookup.
+
+Marker and path filters apply first, followed by the assignee and then text search. `--all-tasks` bypasses only path rules. Rescue JSON adds `data.tasks.assignee` with the lowercase `handle` without `@` and the eligible `total` before assignee matching. The task count, items and advice reflect all active filters. Omit `--assignee` to clear it. Saved rules and statistics stay unchanged.
+
+## Task description search
+
+`hunt` and `rescue` accept one `--search <text>` per invocation. Quote phrases with spaces. Matching uses a case-insensitive literal substring of the parsed description. File paths, marker labels and line numbers are outside the search. Wildcards and regular expressions have no special meaning. Blank queries, control characters and repeated queries fail with exit code 2.
+
+Search narrows the results of path and marker filtering before grouping, counting and recommending a task. For example, `catnip hunt . --filter-marker TODO --search "cart totals"` finds matching TODO descriptions. `catnip rescue . --all-tasks --search "discount"` searches across all eligible paths. Omit `--search` to clear it. Search leaves saved rules and statistics unchanged.
+
+When searching, Rescue JSON adds `data.tasks.search` with the original `query` and the eligible task `total` before text matching. The existing `count` and `items` contain only matches.
+
+## Individual task visibility
+
+Use an adopted project's ID or unique name with `tasks`. Run `hunt <directory> --show-ids` for full IDs or `--show-hidden` to preview matching hidden tasks separately. Both require adoption. Repeat `--marker` on Hunt, hide and hidden for custom markers. Unscanned markers remain inactive. Invalid targets and rejected edits exit with code 2.
+
+Catnip checks uniqueness before narrowing the view. A unique match survives line shifts and description whitespace changes. An edited identity, rename or duplicate leaves tasks visible with a warning until the match becomes unique again or the rule is removed. Restoring preserves path filters. `--all-tasks` bypasses saved paths only.
+
+Hidden tasks are unfinished and excluded from visible totals and recommendations. Rescue JSON includes `data.tasks.hiddenCount` when there are matches across the project. After hide or restore, run `stats --refresh` to rebuild cached counts.
+
+## Temporary task filters
+
+Both `hunt` and `rescue` accept repeatable `--include <glob>` and `--exclude <glob>` options. Quote each pattern. Paths match from the project root, case-sensitively, with either slash style. An initial `./` is optional. Within a segment, `*` matches zero or more characters and `?` matches one. A whole `**` segment matches zero or more segments. Other characters are literal. Blank patterns, absolute paths, empty or parent segments, control characters and embedded double stars fail with exit code 2.
+
+For example, `catnip hunt . --include "src/**/*.js" --exclude "src/archive/**" --filter-marker TODO` finds TODOs in JavaScript files anywhere under `src` except its archive. Any include can match, then exclusions win. Omit the flags to clear them.
+
+Filters affect task results and task-based advice for this invocation only. Scanning safeguards, project evidence and library statistics remain unchanged. Filtered Rescue JSON adds `data.tasks.pathFilters` with normalized `include` and `exclude` arrays and the unfiltered task `total`. The existing `count` and `items` describe visible tasks.
+
+## Saved task filters
+
+Use an adopted project ID or unique name. For example, run `catnip filters add coffee-shop --include "src/**" --exclude "src/archive/**"`. Rules use the same matching and normalization as temporary paths. Remove a rule by kind and normalized pattern. Invalid patterns, duplicate additions, missing removals and ambiguous names fail with exit code 2 without applying any part of the change.
+
+Hunt and Rescue use the adopted project's defaults when scanning its root. Temporary paths replace the entire saved set for one command. Use `--all-tasks` without path flags to bypass saved paths while keeping scanning safeguards and any marker filters. Unadopted directories have no saved defaults. Filtered Rescue JSON sets `data.tasks.pathFilters.saved` to true when applying saved rules and sets `data.tasks.allTasks` to true for an explicit bypass.
+
+Changing rules invalidates the project's cached task count. Cached statistics omit invalidated counts and report incomplete totals. Run `catnip stats --refresh` to recount using saved defaults. Temporary filters never change these counts.
+
+## Incomplete scans
+
+An unregistered directory needs no library entry. If the registry is unreadable or invalid, ordinary directory scans continue with a warning. Saved paths, hidden tasks and notes are unavailable even with `--all-tasks`. Rescue marks its JSON report partial and includes warnings in Markdown. Hunt options that require adoption fail until Catnip can identify the project.
+
+On a readable project entry, malformed saved paths require correction or a temporary path override. Malformed hide rules leave tasks visible with a warning. Cached statistics omit a project's count if either rule set is invalid. Back up the registry and restore valid rules before refreshing.
+
+Both cached and refreshed statistics report incomplete scans. Freshness describes the age of a scan. A fresh scan can still be partial. Known counts from partial scans contribute to the total, while projects without usable counts are omitted with a warning. Check `partial` and `warnings` in JSON before treating zero as a confirmed count.
 
 ## Welcome menu
 

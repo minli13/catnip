@@ -1,29 +1,25 @@
 # Architecture
 
-Use Node.js LTS (pin supported version after dependency audit), JavaScript ES modules, Commander, Chalk, @clack/prompts, Ora, Ink, and React. During Phase 1, use Node.js's built-in `node:test` runner and `node:assert/strict` assertion library. Phase 2 keeps progress behind a small adapter so interactive progress remains replaceable and static in non-interactive terminals. Phase 5 keeps TUI state and services independent from Ink rendering. All terminal visual design, tokens, mascot states, width behavior, color handling and plain-mode behavior must follow [DESIGN_SYSTEM](DESIGN_SYSTEM.md). Proposed additions: Figlet or static banner, ignore, Zod, Conf. Add dependencies only when required and verify Node compatibility.
+Catnip uses JavaScript ES modules on Node.js 22.12.0 or newer. Commander handles CLI parsing, Clack presents the welcome menu, and Ink and React render the dashboard. Follow the [design system](DESIGN_SYSTEM.md) for terminal output.
 
 ```text
-bin/catnip.js
-src/
-  commands/        # parse arguments, call services, format result
-  core/            # scanner, git, tasks, analyzer, recommendations
-  services/        # project, registry, report orchestration
-  storage/         # local persistence and migrations
-  config/          # defaults and validation
-  ui/              # renderers, theme, mascots, prompts, TUI screens (see DESIGN_SYSTEM)
-  utils/           # paths, dates, errors
- tests/            # unit, integration, fixtures
+bin/catnip.js       executable entry point
+commands/           command actions and CLI output
+lib/cli.js          command registration and options
+lib/                discovery, reports, registry, settings and storage
+lib/ui/             dashboard controller, screens, prompts and theme
+tests/              Node test suites and fixtures
 ```
 
-Adapt to existing repository; do not move working modules solely to match this tree.
+## Task discovery
+
+Hunt, Rescue and refreshed statistics share `lib/todos.js`. Traversal and parsing produce the eligible records. For adopted projects, resolve hidden identities across those records before applying marker and path filters, then assignee and description search. The dashboard uses Rescue reports and holds per-project overrides in memory. Only explicit rule edits change saved visibility.
+
+`lib/task-paths.js` matches patterns. `lib/project-filters.js` validates saved paths, checks the project snapshot under the registry lock and invalidates counts. `lib/task-visibility.js` handles task IDs, duplicate detection and hidden rules. See the [data model](DATA_MODEL.md) for compatibility and recovery.
 
 ## Testing architecture
 
-Phase 1 uses Node.js's built-in test runner (`node:test`) and strict assertions (`node:assert/strict`) as the primary testing framework. Tests must run through `npm test` without requiring additional development dependencies.
-
-Core business logic must be testable independently of CLI and TUI rendering. File-operation tests use isolated temporary directories and must not modify actual user files or persistent configuration. Tests cover successful execution, edge cases, and failure conditions.
-
-Vitest may be introduced in a later phase for advanced mocking, coverage, or interface testing, but migration is optional and must not block Phase 1 completion.
+Run `npm test` using Node's built-in test runner and strict assertions. Exercise services independently of rendering and use temporary profiles for writes. See the [testing strategy](TESTING.md).
 
 ## Data flow
 CLI/TUI -> application services -> core analyzers and storage -> typed-by-schema result objects -> renderer. Core modules never print or prompt. Inject filesystem, clock and Git runner where practical. TUI and CLI share application services, not command actions or renderers: rescue computation returns a structured report, and the CLI and TUI render that report independently. A TUI action must never call a CLI action that writes report text directly to stdout.

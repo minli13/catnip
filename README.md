@@ -43,6 +43,8 @@ Run `catnip` without arguments to use the welcome menu. Choose a discovered proj
 | --- | --- |
 | `stray` | Find projects by time since last activity |
 | `hunt` | Find TODOs, FIXMEs, and unchecked Markdown tasks |
+| `filters` | Manage saved task paths for an adopted project |
+| `tasks` | Hide, list hidden tasks or restore them in an adopted project |
 | `rescue` | Summarize a project and suggest a next step |
 | `adopt` | Add a project to your local library |
 | `den` | List and filter your projects |
@@ -51,6 +53,37 @@ Run `catnip` without arguments to use the welcome menu. Choose a discovered proj
 | `stats` | See activity and task counts across your library |
 | `config` | Manage settings and editor preferences |
 | `ui` | Open the interactive dashboard |
+
+### Search task descriptions
+
+Use one phrase to find matching tasks or get a next step from Rescue.
+
+```bash
+catnip hunt . --search "cart totals"
+catnip rescue . --include "src/**" --search "discount"
+```
+
+Search ignores case and treats punctuation literally. It checks task descriptions within the current filters. Omit `--search` to remove the query.
+
+### Find tasks assigned to someone
+
+```bash
+catnip hunt . --assignee mandy
+catnip rescue . --assignee "@mandy" --search "discount"
+```
+
+Catnip recognizes `TODO(mandy)`, `TODO(@mandy)`, `FIXME @mandy`, `TODO: @mandy` and unchecked Markdown tasks like `- [ ] @mandy Check discounts`. Matching ignores case and requires the whole handle. Later mentions such as `TODO: ask @mandy` don't count. Everything runs locally.
+
+### Focus on specific files
+
+Use temporary path filters with `hunt` or `rescue`. Quote patterns so your shell passes them to Catnip.
+
+```bash
+catnip hunt . --include "src/cart/**" --include "tests/cart/**"
+catnip rescue . --exclude "docs/archive/**"
+```
+
+Exclusions win when patterns overlap. Temporary paths replace saved paths for one scan. Use `--all-tasks` without path flags to bypass saved paths. Hidden tasks stay hidden and other filters still apply. Neither option changes library statistics.
 
 ## Your projects, in one place
 
@@ -64,6 +97,47 @@ catnip ui
 Use **↑** and **↓** to browse projects. Press **Enter** for details, then **h** for tasks or **r** for a rescue report. **Esc** goes back and **q** quits.
 
 ![The dashboard switches from weather-app to coffee-shop, opens its task list, and shows a rescue report with the latest note.](https://raw.githubusercontent.com/minli13/catnip/main/demos/assets/dashboard.gif)
+
+### Save default task paths
+
+Use an adopted project's ID or unique name. For example, exclude archived docs from future task results, check the rule, then remove it when you need those docs again.
+
+```bash
+catnip filters add coffee-shop --exclude "docs/archive/**"
+catnip filters list coffee-shop
+catnip filters remove coffee-shop --exclude "docs/archive/**"
+```
+
+Saved paths apply to Hunt, Rescue, the dashboard and refreshed statistics. Run `catnip stats --refresh` after changing rules to update cached totals. Only the CLI manages saved paths.
+
+### Hide and restore a task
+
+Copy the full ID from Hunt and replace `TASK_ID` below. Use the adopted project's ID or unique name for `tasks`.
+
+```bash
+catnip hunt ./projects/coffee-shop --show-ids
+catnip tasks hide coffee-shop TASK_ID
+catnip hunt ./projects/coffee-shop --show-hidden
+catnip tasks hidden coffee-shop
+catnip tasks restore coffee-shop TASK_ID
+catnip stats --refresh
+```
+
+Hiding leaves the task unfinished and the source untouched. Hunt, Rescue, dashboard and refreshed totals omit hidden tasks even with `--all-tasks`. The preview shows matching hidden tasks separately. The hidden list includes stale rules so you can restore them even after a file disappears.
+
+Moving lines preserves a unique match. If the file is renamed, the marker, description or assignee changes, or a duplicate appears, Catnip warns and leaves the affected tasks visible. Whitespace differences in descriptions are ignored.
+
+In dashboard Tasks, select with **↑** or **↓** and press **d** to hide. Press **v** to switch lists and **r** in the hidden list to restore. Confirm with **Enter** or cancel with **Esc**.
+
+### Filter dashboard tasks
+
+Press **@** in Tasks, type one handle and press **Enter**. Press **u** to clear the assignee while keeping your paths and search.
+
+In Tasks, press **/** to search descriptions, **Enter** to apply or **Esc** to cancel. Press **x** to clear the search and keep your path filters. Each project keeps its own query until you quit.
+
+Open a project and press **h**, then **f**. Type a path such as `docs/archive/**` and press **Tab** to switch from include to exclude. Use **↓** to add another pattern, **↑** to revisit a row and **Backspace** to erase. Empty rows are ignored.
+
+Press **Enter** to apply or **Esc** to cancel. The overview, Tasks and Rescue share the temporary filters for that project until you quit. In Tasks, press **a** to search all eligible paths or **c** to restore saved paths. Both keep the current search.
 
 ### Manage your library
 
