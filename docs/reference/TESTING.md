@@ -2,6 +2,44 @@
 
 Use Node.js's built-in test runner (`node:test`) and strict assertions (`node:assert/strict`) with temporary directories and deterministic injected clocks. Tests must not scan real home folders or rely on network access.
 
+## F20.1 visit and snapshot contracts
+
+Run `node --test tests/project-history.test.js`. Check explicit actions, cancellation, exports, scope changes, stale rules, incomplete discovery, duplicate IDs, deterministic ordering, size boundaries and invalid snapshots. A malformed manifest can make Rescue partial while task coverage remains complete. Verify serialized reports omit evidence and the fixture and registry remain unchanged.
+
+## F20.2 history storage
+
+Run `node --test tests/history.test.js tests/project-history.test.js`. Exercise pre-F17, F17 and F19 schema-v1 fixtures, Den output, missing directories, ten and eleven visits, maximum-size snapshots, both locks, a separate writer process, stale revisions, archive, forget, re-adoption and orphan cleanup. Check byte preservation after corrupt data and a simulated failed rename, then verify recovery.
+
+## F20.3 snapshot comparison
+
+Run `node --test tests/compare-snapshots.test.js tests/project-history.test.js tests/history.test.js`. Cover all pairs of missing, open, hidden and completed states, ambiguous fingerprints on either side, empty visits, changed identities with equal totals, stable repeated comparisons and unchanged inputs. Check that unusable scans, incompatible versions, different projects and non-increasing timestamps yield no counts. Exercise saved filter reordering, changed scope, temporary search, traversal limits and explicit lifecycle rules through discovery.
+
+## F20.4 Rescue and history CLI
+
+Run `node --test tests/history-cli.test.js`. Use a disposable profile and a fixed clock. Check direct and welcome-menu visits, interrupted requests, changed and temporary filters, missing directories, partial scans, export equivalence, busy or invalid storage, concurrent changes during scanning and confirmation, and both confirmation modes.
+
+## F20.5 dashboard history
+
+Run `node --test tests/history-dashboard.test.js tests/tui-controller.test.js tests/rescue-service.test.js`. Use a disposable profile, a fixed clock, delayed requests and Ink rendering at narrow and wide widths. Check passive navigation and refresh, explicit Rescue, cancellation, changed filters, stale revisions, clear during a scan, note edits, task selection, partial coverage and corrupt history. Confirm that warnings preserve advice and that the registry and source remain unchanged by visits.
+
+## F20.6 release verification
+
+Run both commands in the baseline below. The top-level glob also exercises `tests/rescue-service.test.js`, which the aggregate runner omits. Inspect `npm pack --dry-run --json` for all history modules and the absence of profiles, tests and private documents.
+
+In a disposable profile, use earlier clients to adopt and add a note (1.1.0), filter and hide/restore (1.2.0), then complete (1.3.0). Record a baseline with the checkout. Run Den JSON and refreshed statistics with each older client and compare the history bytes. Reopen with the checkout, record eleven visits in total and verify that visits two through eleven remain. Inspect history for private source, query and note text. Check exports and filtered scans leave it unchanged. Exercise malformed JSON, future schema, backup restoration, listing with the source directory unavailable and confirmed clearing. Compare original source and settings bytes.
+
+### Live writer past the lock timeout
+
+Run `node --test tests/storage-lock.test.js`. The F20-R01 tests age lock metadata while the owning process is stopped at a synchronous write boundary. A separate process contends for the same profile. Also check abrupt owner exit, legacy recovery, denied probes, registry and settings contention, displacement before rename and loss of the outer registry lock. Never age or replace locks in a real profile.
+
+For a wall-clock replay, use a disposable profile and two processes.
+
+1. Seed one visit. In process A, start appending a second visit. Pause immediately before the temporary history file is renamed, with both locks held and the revision check complete.
+2. After more than 30 seconds, have process B read the current revision and attempt a confirmed clear. Check the result and read the file again.
+3. Resume A. A busy result from B is safe if the caller can retry. If B succeeded, history must remain empty and A must report a conflict. A stale writer must never remove a newer writer's locks or overwrite a successful clear.
+
+For interactive verification, use a disposable terminal profile. Inspect the overview, press `r`, refresh with `R`, return with Esc and quit. Check the visit count, raw mode and return to the shell. Repeat with a delayed Rescue and cancel before it resolves. In separate invocations check the default and affirmative clear choices.
+
 ## Current repository baseline
 
 Run `npm test` for the baseline and `node --test "tests/*.test.js"` for all top-level test files. Record skipped cases separately, especially platform-dependent filesystem tests. Use deterministic Git doubles and check real CLI behavior in a disposable fixture.

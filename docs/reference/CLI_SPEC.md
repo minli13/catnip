@@ -17,10 +17,11 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 | `catnip filters add <id>` | Save one or more `--include <glob>` or `--exclude <glob>` rules. |
 | `catnip filters remove <id>` | Remove one or more exact rules using the same flags and patterns. |
 | `catnip rescue [project]` | Summarize a directory (default current directory). Use `--json` or `--export markdown`. Add `--output <path>` to write Markdown to a new file. |
+| `catnip history <project>` | List local visits by adopted ID or unique name. Use `--clear` to remove visits for that project and `--yes` to confirm without prompting. |
 | `catnip adopt <path>` | Register a project with an optional `--name <name>`. |
 | `catnip den` | List projects. Filter with `--status`, `--tag`, `--favorite` or `--priority`. Use `--json` for structured output. |
 | `catnip den edit <id>` | Update metadata with `--name`, `--lifecycle`, `--priority`, repeated `--tag`, `--favorite` or `--unfavorite`. |
-| `catnip den forget <id>` | Remove the library entry, notes and saved metadata only. The prompt shows name, path and note count and defaults to keeping the project. Cancellation or a changed entry prevents removal. Non-interactive use requires `--yes`. |
+| `catnip den forget <id>` | Remove the library entry, notes and saved metadata only. The prompt shows name, path and note count and defaults to keeping the project. Cancellation or a changed entry prevents removal. Non-interactive use requires `--yes`. If local history cleanup fails after removal, stderr warns that cleanup is pending. |
 | `catnip scratch <id>` | Save nonblank `--note <text>` with optional `--next <text>`, or read notes with `--list`. Add `--show-ids` to list full note IDs. |
 | `catnip scratch <id> --edit <note-id>` | Change `--note <text>`, `--next <text>` or both. Use `--clear-next` instead of `--next` to clear the action. Omitted fields, creation time and order are preserved. |
 | `catnip scratch <id> --remove <note-id>` | Permanently remove one note and its next action. The prompt defaults to Keep note. Non-interactive removal requires `--yes`, which bypasses the prompt. |
@@ -36,6 +37,14 @@ Scratch commands accept one mode at a time. Specify `--edit` or `--remove` only 
 `stray` uses the explicit directory first, then a valid saved root, then interactive selection. Without a usable root or interactive input, it reports an error. It never silently assumes the current directory. Use `--days 31` for at least 31 days of inactivity. Any age filter, including `--days 0`, excludes projects with unknown activity dates.
 
 Global options include `--help`, `--version`, `--no-color` and `--plain`. To verify the installed npm version, run `npm list --global @minli13/catnip --depth=0`. The published 1.0.1 build reports 1.0.0 through `catnip --version`. The updated CLI reads its package version directly.
+
+## Project history
+
+Human-readable Rescue from the CLI or welcome menu records one visit after a successful adopted-project task scan. The first visit establishes a baseline. Later comparisons report newly observed and missing tasks, completion, reopening, hiding, restoration and uncertain identities. A disappearance cannot establish completion. A saved scope change starts a new baseline. Timestamps are UTC.
+
+Temporary paths, `--all-tasks`, assignee or search filters, incomplete task coverage and scans over 10,000 in-scope occurrences skip recording. Unrelated inspection warnings alone do not prevent recording. Unadopted projects, interrupted requests, exports and passive reports never record visits. The dashboard shares this history. Only explicit Rescue (`r` from the overview) can record a visit there. CLI history failures warn on stderr and preserve the Rescue report and its exit status.
+
+`history` lists up to ten visits newest first, including open, hidden and completed totals within the saved scope and comparisons with the preceding retained visit. It needs no scan, source directory or network connection. Clearing defaults to keeping history. Cancellation leaves the file intact. Non-interactive clearing requires `--clear --yes`. Using `--yes` alone, invalid targets, stale confirmation and storage errors return exit code 2. Clearing removes only that project's snapshots. The next eligible Rescue starts fresh.
 
 ## Local assignees
 

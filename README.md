@@ -46,6 +46,7 @@ Run `catnip` without arguments to use the welcome menu. Choose a discovered proj
 | `filters` | Manage saved task paths for an adopted project |
 | `tasks` | Hide, restore, complete or reopen tasks and review saved lists in an adopted project |
 | `rescue` | Summarize a project and suggest a next step |
+| `history` | Review or clear an adopted project's recorded visits |
 | `adopt` | Add a project to your local library |
 | `den` | List and filter your projects |
 | `scratch` | Add, list, edit or remove notes and next actions |
@@ -53,6 +54,22 @@ Run `catnip` without arguments to use the welcome menu. Choose a discovered proj
 | `stats` | See activity and task counts across your library |
 | `config` | Manage settings and editor preferences |
 | `ui` | Open the interactive dashboard |
+
+### See what changed since your last visit
+
+Run Rescue on an adopted project from the command line, welcome menu or dashboard. The first complete task scan sets a baseline. Later visits show changes since the previous recorded scan.
+
+```bash
+catnip rescue ./projects/coffee-shop
+catnip history coffee-shop
+catnip history coffee-shop --clear
+```
+
+Use the project's ID or unique name for `history`. You can review the ten most recent visits even if the project folder is unavailable. Clearing asks for confirmation and keeps your notes, saved task states and project files. In scripts, use `--clear --yes` to confirm.
+
+A missing marker appears as “no longer detected.” Only explicit completion counts as completed. Duplicate task IDs appear as uncertain. Temporary filters, incomplete task scans and JSON or Markdown exports leave the baseline alone. Changing saved paths starts a new baseline on the next eligible visit.
+
+Catnip keeps timestamps, counts and private fingerprints in `~/.catnip/history.json`. Task descriptions and source contents stay out of history.
 
 ### Search task descriptions
 
@@ -95,6 +112,8 @@ catnip ui
 ```
 
 Use **↑** and **↓** to browse projects. Press **Enter** for details, then **h** for tasks or **r** for a rescue report. **Esc** goes back and **q** quits.
+
+The overview shows the last recorded visit and its comparison. Press **r** from the overview to record a new eligible visit. Browsing projects and pressing **R** to refresh leave history unchanged. Press **Esc** while Rescue is loading to cancel the visit. If a visit cannot be saved, Rescue explains why and still shows your next step.
 
 ![The dashboard switches from weather-app to coffee-shop, opens its task list, and shows a rescue report with the latest note.](https://raw.githubusercontent.com/minli13/catnip/main/demos/assets/dashboard.gif)
 

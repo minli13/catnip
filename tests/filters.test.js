@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -260,8 +261,12 @@ test('F19.2 failed storage writes preserve earlier profiles and reopening remove
     assert.equal(both.completedTasks.length, 2);
     assert.deepEqual(reopenTask(both, second.id, registryPath), one);
     const before = await readFile(registryPath);
-    await writeFile(path.join(root, `.registry.json.${process.pid}.tmp`), 'interrupted write');
-    assert.throws(() => reopenTask(current(), first.id, registryPath), { code: 'EEXIST' });
+    const original = fs.renameSync;
+    t.mock.method(fs, 'renameSync', (from, to) => {
+        if (to === registryPath) throw Object.assign(new Error('interrupted write'), { code: 'EIO' });
+        return original(from, to);
+    });
+    assert.throws(() => reopenTask(current(), first.id, registryPath), { code: 'EIO' });
     assert.deepEqual(await readFile(registryPath), before);
     assert.deepEqual(resolveProject(other.id, registryPath), other);
 });

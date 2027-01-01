@@ -17,6 +17,18 @@ Hunt, Rescue and refreshed statistics share `lib/todos.js`. Traversal and parsin
 
 `lib/task-paths.js` matches patterns. `lib/project-filters.js` validates saved paths, checks the project snapshot under the registry lock and invalidates counts. `lib/task-visibility.js` validates rules and applies matches from `lib/task-lifecycle.js`. `lib/task-completion.js` manages completion, listing and reopening. See the [data model](DATA_MODEL.md) for compatibility and recovery.
 
+For F20.1, internal callers can request `history: true` during discovery. Rescue attaches the evidence as a non-enumerable report property. Capture task coverage before lifecycle match diagnostics and report-wide warnings. The pure functions in `lib/project-history.js` build evidence, gate visits and validate snapshots without reading a clock or writing files. Shared report generation never establishes a visit.
+
+`lib/history.js` checks the adopted ID, stored canonical path, saved filters and task state under the registry lock before taking the history lock. It checks the expected per-project revision inside that second lock. `lib/history-store.js` validates the whole document, flushes the staged history, checks the outer registry marker and renames the history marker into place. Failed history renames never copy over the destination. After registry removal commits, cleanup takes only the history lock. A cleanup failure is reported separately from removal success.
+
+`lib/storage.js` publishes a populated sibling `.lock` directory by rename. Its only file is named with the process ID and a fresh UUID. Synchronous writers use that file as their staging file and never recreate a missing marker. A displaced writer loses its rename source. Release and recovery target the observed marker and remove only empty directories, so a successor's marker survives. Registry, settings and history use this protocol. The separate projects-root configuration lock is unchanged.
+
+`lib/compare-snapshots.js` is a pure, pairwise comparison service. It validates snapshots using the F20.1 contract, indexes fingerprints by state and returns only a status and, when comparable, aggregate counts. It has no clock, storage, scanning or rendering dependencies. Callers select the baseline and handle persistence separately.
+
+For F20.4, `commands/rescue.js` captures the adopted entry and history revision through the pre-scan callback. After presenting the human-readable report it checks interruption, builds the candidate, compares it with the latest visit and appends under revision control. Only a successful append prints a recorded comparison. JSON and Markdown bypass this flow. `commands/history.js` renders retained visits without scanning and passes the revision read before confirmation to the clear operation.
+
+For F20.5 the dashboard reads the revision before explicit Rescue and requests private evidence from the shared report service. The controller checks request freshness, project identity and report validity before synchronously appending through the history service. The original report supplies evidence even when a note edit replaces its display copy. Only display text and notices are added to project details. `lib/history-summary.js` provides comparison wording for Ink and CLI output.
+
 ## Testing architecture
 
 Run `npm test` using Node's built-in test runner and strict assertions. Exercise services independently of rendering and use temporary profiles for writes. See the [testing strategy](TESTING.md).

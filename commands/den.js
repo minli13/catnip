@@ -60,7 +60,7 @@ export async function denForgetAction(identifier, options = {}, prompts = { conf
                 return null;
             }
         }
-        removeConfirmedProject(project, options.registryPath);
+        removeConfirmedProject(project, options.registryPath, (warning) => console.error(warning));
         console.log(`Forgot ${sanitizeText(project.name)}. Source files were not changed.`);
         return project;
     } catch (error) {

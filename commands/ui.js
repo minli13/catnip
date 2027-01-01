@@ -2,6 +2,7 @@ import React from 'react';
 import { render } from 'ink';
 
 import { pounceAction } from './pounce.js';
+import { appendVisit, readHistory } from '../lib/history.js';
 import { addNote, editNote, removeConfirmedNote } from '../lib/notes.js';
 import { changeLifecycle, listProjects, removeConfirmedProject } from '../lib/registry.js';
 import { readSettings } from '../lib/settings.js';
@@ -18,7 +19,9 @@ export function createUiServices() {
         changeLifecycle,
         removeConfirmedProject,
         loadProjectReport: buildRescueReport,
-        rescue: buildRescueReport,
+        rescue: (project, options) => buildRescueReport(project, { ...options, history: true }),
+        readHistory,
+        appendVisit,
         hideTask,
         restoreTask,
         completeTask,

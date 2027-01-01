@@ -4,7 +4,7 @@ All TUI and prompt design uses [DESIGN_SYSTEM](DESIGN_SYSTEM.md) as the source o
 
 The Clack welcome menu offers Find strays, Hunt tasks, Rescue a project and Exit. Use the arrow keys and Enter to choose an action. Escape backs out of nested prompts. Direct commands always remain available.
 
-Phase 5: Ink dashboard via `catnip ui`. The implementation provides a wide two-pane library/overview dashboard, narrow single-screen navigation, library/detail/task/notes/settings/help/rescue views, keyboard actions, search, refresh, cancellation, stale-request protection, C0/C1 control sanitization, terminal-cell-aware grapheme wrapping, semantic Ink theme styling, async error handling, and non-TTY fallback. Rescue uses a shared structured report service and renders its guidance inside Ink. Live terminal verification remains outstanding.
+Phase 5: Ink dashboard via `catnip ui`. The implementation provides a wide two-pane library/overview dashboard, narrow single-screen navigation, library/detail/task/notes/settings/help/rescue views, keyboard actions, search, refresh, cancellation, stale-request protection, C0/C1 control sanitization, terminal-cell-aware grapheme wrapping, semantic Ink theme styling, async error handling, and non-TTY fallback. Rescue uses a shared structured report service and renders its guidance inside Ink. Native Windows console checks of the installed F20 working tree verified that `q` and Ctrl+C restore input mode and return directly to PowerShell.
 
 ## Dashboard implementation contract
 
@@ -36,7 +36,7 @@ The mockup below is the wide-screen reference. The following contract makes its 
 | Library | Search query, archive filter, visible/total count, selected project, lifecycle/favorite cues, empty or filtered-out guidance | `↑`/`↓` select, `/` search, `a` filter, `Enter` open, `R` refresh, `?` help |
 | Project overview | Full path, activity/source, lifecycle, Git state, stack, README/tests/docs presence, task count/examples, latest scratch note/next action | `h` tasks, `r` rescue, `o` editor, `s` notes, `m` manage even during loading or after a scan error, `Esc` library |
 | Manage project | Saved name, path, lifecycle, note count, tags and priority. Archive, restore or remove even if the folder is missing. | ↑/↓ select, Enter choose, `Esc` return to overview |
-| Remove from library | Show name, path, note count and permanent loss of saved metadata. Project files stay on disk. Default to Keep project. Reject a changed entry and keep it visible on failure. Success returns to the library with the nearest remaining selection or adoption guidance when empty. | ↑/↓ select, Enter choose, `Esc` keep project |
+| Remove from library | Show name, path, note count and permanent loss of saved metadata. Project files stay on disk. Default to Keep project. Reject a changed entry and keep it visible on failure. Success returns to the library with the nearest remaining selection or adoption guidance when empty. Include any pending history cleanup warning in the removal notice. | ↑/↓ select, Enter choose, `Esc` keep project |
 | Archive or restore | Restore offers planned, in-progress, paused or completed. Both actions show name, path, status change and note count. Cancel is selected first. Only lifecycle changes. Archived projects remain visible by default. | ↑/↓ select, Enter choose, `Esc` back one screen |
 | Tasks | Visible tasks with marker, relative file, line and text. Show active paths, assignee and search. Distinguish no matches from no tasks. | ↑/↓ select, `d` hide, `v` toggle hidden, `r` restore in hidden list, `@` assignee, `u` clear assignee, `/` search, `x` clear search, `f` edit paths, `a` all paths, `c` restore paths, `Esc` back, `R` refresh |
 | Notes | Project, selected position, creation times, edited/latest markers, note text and next actions | ↑/↓ select, `n` new, `e` edit, `d` remove, `R` refresh, `Esc` back |
@@ -46,6 +46,14 @@ The mockup below is the wide-screen reference. The following contract makes its 
 | Rescue result | Project activity, Git state, stack, task findings, latest note, warnings/partial status, and a prominent recommended next step | `Esc` returns to the originating project overview; footer lists available follow-up actions |
 
 The rescue screen renders the structured report returned by the shared rescue service. It must not call a CLI action or renderer that writes report text directly to stdout.
+
+#### Project history
+
+Wide and narrow project overviews show the latest saved UTC visit time and comparison with the prior visit, or explain that no visits exist. These are saved results. Browsing, opening details, task or note actions, resizing and `R` refresh do not advance history.
+
+Only `r` from project details requests a visit. Show the new baseline or comparison after an eligible Rescue commits. Temporary filters, incomplete task discovery and oversized scans leave the prior visit intact. Explain skipped recording or storage errors alongside the usable report. Read failures leave ordinary navigation and recommendations available.
+
+Leaving a pending Rescue with Esc, quitting, unmounting, refreshing or starting a replacement request invalidates its write. A nested Tasks or Notes screen may still receive the active result. Applying filters or confirming a task change supersedes the pending scan. Reject stale project identities and history revisions, including a clear during the scan.
 
 #### Library search and archive filter
 

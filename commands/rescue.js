@@ -1,6 +1,9 @@
 import path from 'node:path';
 
 import { getProjectActivity, getProjectActivityDetails } from '../lib/activity.js';
+import { appendVisit, readHistory } from '../lib/history.js';
+import { comparisonSummary, skippedVisit } from '../lib/history-summary.js';
+import { visitSnapshot } from '../lib/project-history.js';
 import { sanitizeText } from '../lib/output.js';
 import { renderJson, renderMarkdownRescue, taskFilterSummary, writeReport } from '../lib/reports.js';
 import { buildRescueReport } from '../lib/rescue.js';
@@ -25,9 +28,19 @@ export async function rescueAction(project = process.cwd(), options = {}) {
         return;
     }
 
+    const history = !options.json && options.export === undefined && options.output === undefined;
+    let expected, baseline, historyError;
+    function onScanStart(entry) {
+        expected = entry;
+        try {
+            baseline = readHistory(entry, options.registryPath);
+        } catch (error) {
+            historyError = error;
+        }
+    }
     let report;
     try {
-        report = await buildRescueReport(project, options);
+        report = await buildRescueReport(project, history ? { ...options, history, onScanStart } : options);
     } catch (error) {
         if (!['CATNIP_INVALID_PROJECT', 'CATNIP_INVALID_PATTERN', 'CATNIP_INVALID_SEARCH', 'CATNIP_INVALID_ASSIGNEE'].includes(error.code)) throw error;
         console.error(theme.error(sanitizeText(error.message)));
@@ -59,5 +72,23 @@ export async function rescueAction(project = process.cwd(), options = {}) {
     console.log(`README: ${data.intelligence.readme.present ? 'present' : 'missing'} | Tests: ${data.intelligence.tests.present ? 'present' : 'not detected'} | Docs: ${data.intelligence.docs.present ? 'present' : 'not detected'}`);
     if (data.latestNote) console.log(`Latest note: ${sanitizeText(data.latestNote.text)}${data.latestNote.next ? ` | next: ${sanitizeText(data.latestNote.next)}` : ''}`);
     console.log(`Next step: ${sanitizeText(data.nextStep)}`);
+    if (!expected || options.interrupted?.()) return report;
+    const reason = skippedVisit[report.evidence.coverage];
+    if (reason) {
+        console.log(`History: ${reason}. Visit not recorded.`);
+        return report;
+    }
+    try {
+        if (historyError) throw historyError;
+        const snapshot = visitSnapshot({
+            action: options.action ?? 'cli-rescue', status: 'success', projectId: expected.id,
+            recordedAt: new Date().toISOString(),
+        }, report.evidence);
+        const summary = comparisonSummary(baseline.snapshots.at(-1), snapshot);
+        appendVisit(expected, baseline.revision, snapshot, options.registryPath);
+        console.log(`History: ${summary}`);
+    } catch (error) {
+        console.error(theme.warning(`Warning: Visit not recorded. ${sanitizeText(error.message)}`));
+    }
     return report;
 }
