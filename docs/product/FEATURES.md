@@ -1,6 +1,6 @@
 # Feature requirements
 
-Use the [product vision](PRODUCT.md) for scope and the [CLI reference](../reference/CLI_SPEC.md) for current commands. Proposed features still require review.
+Use the [product vision](PRODUCT.md) for scope and the [CLI reference](../reference/CLI_SPEC.md) for current commands. The completed v1.5.1 scope covers F01–F15 and F17–F21. F16 remains outside maintenance-only work.
 
 | ID | Feature | Acceptance criteria | Status |
 |---|---|---|---|

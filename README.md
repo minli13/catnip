@@ -244,6 +244,6 @@ For scripts, `catnip github owner/repository --json --yes` authorizes one run wi
 
 ## Project status
 
-The published v1.5.1 release passed product acceptance. Maintenance focuses on compatibility, privacy and reliability. Optional AI assistance is future work with no scheduled release.
+**Catnip is complete and in maintenance-only mode.** [v1.5.1](https://github.com/minli13/catnip/releases/tag/v1.5.1) is the stable release. Maintenance covers compatibility, security, privacy and reliability fixes. Optional AI assistance (F16) remains future work with no scheduled release.
 
 [CLI reference](docs/reference/CLI_SPEC.md) · [Security](docs/reference/SECURITY.md) · [Contributing](https://github.com/minli13/catnip/blob/main/CONTRIBUTING.md) · [MIT license](LICENSE)
