@@ -23,8 +23,8 @@ Use the [product vision](PRODUCT.md) for scope and the [CLI reference](../refere
 | F17 | [Task visibility](../reference/CLI_SPEC.md#individual-task-visibility) | Include or exclude paths, search text and local assignees, persist hide rules and restore hidden tasks. Keep counts and recommendations consistent across views. Plan completion and reopening separately without editing scanned projects. | Implemented locally, unreleased |
 | F18 | [Interactive recovery](../reference/CLI_SPEC.md#welcome-menu) | Explain missing or invalid paths with the appropriate mascot. Offer retry, back and exit without changing direct CLI behavior. | Released in v1.1.0 |
 | F19 | Task completion | Explicitly complete and reopen tasks locally, preserve source files and distinguish completion from hiding across views. | Released in [v1.3.0](https://github.com/minli13/catnip/releases/tag/v1.3.0) |
-| F20 | Project history | Compare bounded local snapshots and explain gaps without inferring completion from absence. | [F20 CI passed](https://github.com/minli13/catnip/actions/runs/53092589346). Packed 1.4.0 verified locally. Release commit CI pending. |
-| F21 | Read-only GitHub | Retrieve selected repository context on request, protect local data and preserve offline operation. | Proposed |
+| F20 | Project history | Compare bounded local snapshots and explain gaps without inferring completion from absence. | Released in v1.4.0. |
+| F21 | [Read-only GitHub](../reference/CLI_SPEC.md#public-github-repositories) | Show open issues and pull requests from one explicitly selected public repository with per-run consent. Preserve offline operation. | Accepted 2027-01-01. Integration pending, unreleased. |
 
 ## Extensions released in v1.1.0
 

@@ -2,6 +2,36 @@
 
 Use Node.js's built-in test runner (`node:test`) and strict assertions (`node:assert/strict`) with temporary directories and deterministic injected clocks. Tests must not scan real home folders or rely on network access.
 
+## F21.5 Offline isolation
+
+Run `node --test tests/github-isolation.test.js tests/github.test.js tests/github-cli.test.js` and `npm test`. The full suite runner and isolated workflow processes install a guard before loading Catnip. It intercepts global `fetch`, `net.Socket.prototype.connect`, `dns.lookup` and `dns.promises.lookup`. Attempts fail the process even when a command catches the error. The guard allows local `data:application/octet-stream;base64,` URIs for Yoga's embedded WebAssembly. It covers only those hooks in instrumented processes. Other DNS APIs, external programs and operating-system traffic are outside its coverage.
+
+Exercise fresh and pre-F17 schema-v1 homes in separate processes. Check the exact outbound request allowlist using injected responses, then compare the full temporary tree byte for byte after success, partial failure, total failure, decline and interruption. Repeat with saved filters, hidden and completed tasks, history and a Markdown export. Verify that local reports, task reversibility and notes survive. Stub editor launch and start the dashboard controller with the actual local services and a headless renderer.
+
+## F21-R05 Pagination whitespace
+
+Run `node --import ./tests/helpers/offline.js --test --test-name-pattern F21-R05 tests/github.test.js tests/github-cli.test.js`. Check that tabs around parameters and repeated ASCII spaces between relations preserve local pagination. Tabs inside lists, nonbreaking spaces, quoted edge spaces and unsupported IPvFuture hosts must stop the affected section. Verify two calls on the PR-only first-page fixture, safe diagnostics and exit 1.
+
+## F21-R04 Malformed records
+
+Run `node --test --test-name-pattern F21-R04 tests/github.test.js tests/github-cli.test.js` with injected transport. Check the [recovery contract](CLI_SPEC.md#github-results-and-recovery) with these cases.
+
+| Fixture | Expected result |
+| --- | --- |
+| Invalid record first, middle or last | Same verified items and `incomplete` status in every order. |
+| Only malformed records on page one | `unavailable` with `invalid_response`. |
+| Valid PR marker and malformed records only | `incomplete` with zero issues. Accept an empty marker object. Reject null, arrays and scalars. |
+| Foreign repository, closed record or unusable title | Skip the record. Keep earlier and later valid items, including earlier pages. |
+| Malformed page with a next link | Stop paging that list. Allow the other list to finish under the shared limits. |
+| Eleven distinct issues and one invalid record | Show ten, with `incomplete` taking precedence over `limited`. |
+| Human and JSON output | Exit 1, safe stderr, no rejected content and unchanged JSON schema 1. |
+
+## F21.4 GitHub failures
+
+Run `node --test tests/github.test.js tests/github-cli.test.js`. Use injected responses and streams only. Simulate authorization errors without credentials, missing repositories, redirects, service errors, DNS and connection loss, malformed data, hostile titles and interruption. Check partial results, reason codes and safe stderr guidance. Confirm that primary and secondary limits stop subsequent calls.
+
+Advance mock time through the 8-second request and 20-second shared deadlines. Exercise decoded streams at and beyond 4 MiB per response and 12 MiB combined, including a misleading content length. Verify that earlier results survive and no request starts after exhaustion.
+
 ## F20.1 visit and snapshot contracts
 
 Run `node --test tests/project-history.test.js`. Check explicit actions, cancellation, exports, scope changes, stale rules, incomplete discovery, duplicate IDs, deterministic ordering, size boundaries and invalid snapshots. A malformed manifest can make Rescue partial while task coverage remains complete. Verify serialized reports omit evidence and the fixture and registry remain unchanged.

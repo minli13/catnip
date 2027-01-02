@@ -29,6 +29,7 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 | `catnip stats` | View library statistics. Use `--refresh` to update scans or `--json` for structured output. |
 | `catnip config` | Show settings with optional `--json`. Use `get <key>`, `set <key> <value>` or `reset <key>` to manage individual settings. |
 | `catnip ui` | Open the interactive dashboard. |
+| `catnip github <owner/repository>` | [Read public issues and pull requests](#public-github-repositories). Use `--yes` for one invocation without prompting and `--json --yes` for scripts. |
 
 For `<id>`, use the ID from `catnip den` or a unique project name. Duplicate names require an ID.
 
@@ -37,6 +38,80 @@ Scratch commands accept one mode at a time. Specify `--edit` or `--remove` only 
 `stray` uses the explicit directory first, then a valid saved root, then interactive selection. Without a usable root or interactive input, it reports an error. It never silently assumes the current directory. Use `--days 31` for at least 31 days of inactivity. Any age filter, including `--days 0`, excludes projects with unknown activity dates.
 
 Global options include `--help`, `--version`, `--no-color` and `--plain`. To verify the installed npm version, run `npm list --global @minli13/catnip --depth=0`. The published 1.0.1 build reports 1.0.0 through `catnip --version`. The updated CLI reads its package version directly.
+
+## Public GitHub repositories
+
+Run `catnip github owner/repository` with a single public repository name. URLs and project paths are unsupported. No adoption, account or Git remote is required. In an interactive terminal, review the preview and type `y` or `yes` to confirm. Enter declines. The `--yes` flag skips the prompt for one run and is required for redirected input, redirected output or `--json`.
+
+After authorization, Catnip sends up to four anonymous HTTPS GET requests to `api.github.com`. GitHub sees your IP address and the supplied name even if the repository is private, missing or mistyped. Catnip sends no credentials or local project data and follows no redirects. Results stay separate from local tasks and are never cached. See [optional GitHub access](SECURITY.md#optional-github-access) for privacy and output handling.
+
+Each section shows up to ten open items, newest update first, with higher item numbers first for tied timestamps. GitHub's issues endpoint can also return pull requests. Catnip reads one mixed page, one dedicated pull request page and up to two more mixed pages as needed. Only the dedicated page supplies displayed pull requests, including open drafts. Catnip counts each number once and gives verified pull requests precedence over overlapping issues. Pages can change during retrieval.
+
+Terminal titles wrap by display width. If a single character or emoji sequence is wider than the entire terminal, Catnip displays `?` in its place. JSON titles retain the original sanitized text without wrapping or substitution.
+
+### GitHub results and recovery
+
+Catnip checks each record independently. If a record is malformed, Catnip skips it, checks the rest of that page and keeps verified items from earlier pages. It stops paging that section. The other section can still finish within the shared limits. A malformed record can therefore leave useful results even when the command exits with code `1`.
+
+Records must belong to the selected repository, be open and have a positive safe integer number, a valid UTC update time and a title with visible text after sanitization. On mixed pages, a `pull_request` object (even `{}`) identifies a pull request. A missing key indicates an issue candidate. A null, array or scalar marker makes the record invalid.
+
+Run `catnip github owner/repository --json --yes` to get one JSON object on stdout after retrieval. Each item contains `number`, `title`, `url` and `updatedAt` (UTC). In this example, one issue survived validation and the pull request list was empty.
+
+```json
+{
+  "schemaVersion": 1,
+  "repository": "owner/repository",
+  "issues": {
+    "status": "incomplete",
+    "items": [
+      {
+        "number": 42,
+        "title": "Improve project discovery",
+        "url": "https://github.com/owner/repository/issues/42",
+        "updatedAt": "2026-12-20T14:30:00Z"
+      }
+    ],
+    "error": "invalid_response"
+  },
+  "pullRequests": { "status": "ok", "items": [], "error": null }
+}
+```
+
+| Section status | Meaning | `error` |
+| --- | --- | --- |
+| `ok` | The list ended with at most ten items. Only an empty `ok` list confirms no open matches. | `null` |
+| `limited` | An eleventh distinct item was verified. Only ten are shown. | `null` |
+| `incomplete` | Some records or pages were verified, but coverage is uncertain. The list can be empty. | Reason code |
+| `unavailable` | Retrieval failed before any page or record could be verified. | Reason code |
+
+Validation errors take precedence over the display limit. Even ten displayed items can be `incomplete`. On a mixed page, a valid pull request marker counts as a verified record but adds no issue. If every record on the first page is malformed, the section is `unavailable`.
+
+Pagination relation names and extension URIs may be separated by one or more ASCII spaces. Leading or trailing spaces inside quotes, tabs inside the list and nonbreaking spaces make coverage uncertain. Catnip requires extension URIs to pass Node's URL parser. IPvFuture hosts such as `foo://[v1.ab]/x` are unsupported. Invalid or unsupported relations on a verified page yield `incomplete`, `invalid_response` and exit 1. Catnip never requests a relation URI.
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Both sections are `ok` or `limited`, or the user requested help or declined the prompt. |
+| `1` | At least one section is `incomplete` or `unavailable`. JSON mode still returns both sections. |
+| `2` | Invalid invocation or missing authorization. No retrieval. |
+| `130` | Ctrl+C interrupted the command. |
+
+Diagnostics go to stderr. JSON mode emits no result on exit `2` or `130`.
+
+### GitHub error codes
+
+| `error` | Meaning |
+| --- | --- |
+| `access_denied` | GitHub denied access (401 or 403 without rate-limit evidence). |
+| `not_found` | The repository is missing or inaccessible (404). |
+| `rate_limited` | GitHub indicated a primary or secondary rate limit. Further requests stop. |
+| `network` | DNS resolution, connection or response transfer failed. |
+| `timeout` | The request or overall retrieval deadline expired. |
+| `redirect` | Catnip refused a redirect (3xx). Check the repository name. |
+| `invalid_response` | The response contained invalid data, records or pagination information. |
+| `limit_reached` | A page or decoded byte limit prevented completion. |
+| `service_error` | GitHub returned another failure, including 410, 422 or 5xx. |
+
+Each request has an 8-second deadline and a 4 MiB decoded body limit. The complete retrieval has 20 seconds and 12 MiB. A confirmed rate limit stops further requests. Catnip reports a retry delay on stderr when GitHub supplies valid timing information. It never waits and retries automatically.
 
 ## Project history
 

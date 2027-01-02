@@ -220,6 +220,14 @@ catnip config set editor code
 catnip pounce coffee-shop
 ```
 
+## Check a public GitHub repository
+
+Run `catnip github owner/repository` from any directory to see up to ten recently updated open issues and ten open pull requests. Check the repository name and destination before you type `yes`. Press Enter to decline.
+
+**What GitHub sees.** After you authorize a run, Catnip makes up to four anonymous requests. GitHub sees your IP address and the name you entered, even if you mistyped it or the repository is private. Catnip sends no credentials or local project data and keeps no result cache. Redirecting the output can save a copy.
+
+For scripts, `catnip github owner/repository --json --yes` authorizes one run without prompting. Exit code `1` can still include verified items. Check both sections before treating an empty list as complete. See the [GitHub command reference](docs/reference/CLI_SPEC.md#public-github-repositories) for statuses, errors and exit codes.
+
 ## How Catnip handles your files
 
 - Scans work offline. Catnip reads project files without editing them or running project scripts.

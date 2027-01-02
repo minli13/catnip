@@ -16,7 +16,7 @@ test('CLI program registers the Phase 1 commands and help text', () => {
     const program = createProgram();
     const commandNames = program.commands.map((command) => command.name()).sort();
 
-    assert.deepEqual(commandNames, ['adopt', 'config', 'den', 'filters', 'history', 'hunt', 'pounce', 'rescue', 'scratch', 'stats', 'stray', 'tasks', 'ui']);
+    assert.deepEqual(commandNames, ['adopt', 'config', 'den', 'filters', 'github', 'history', 'hunt', 'pounce', 'rescue', 'scratch', 'stats', 'stray', 'tasks', 'ui']);
     assert.match(program.helpInformation(), /stray/);
     assert.match(program.helpInformation(), /hunt/);
     assert.match(program.helpInformation(), /rescue/);

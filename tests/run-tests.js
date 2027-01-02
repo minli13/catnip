@@ -1,4 +1,8 @@
+import './helpers/offline.js';
 import './services.test.js';
+import './github.test.js';
+import './github-cli.test.js';
+import './github-isolation.test.js';
 import './cli.test.js';
 import './filters.test.js';
 import './task-lifecycle.test.js';

@@ -10,6 +10,15 @@ Read-only project inspection is the default invariant. Registry/config/notes may
 - No telemetry or network calls in core functionality. Do not log sensitive paths or note content unnecessarily.
 - Treat local `history.json` and its backups as private. Fingerprints can link observations across visits. History belongs only in Catnip storage and stays out of registry exports. History writes use exclusive temporary files with owner-only permissions where supported.
 - AI phase: disabled by default; show selected files/provider and request consent before external transmission; redact/exclude secrets; do not execute model suggestions; keep keys in environment or secure credential store. Local model support is a candidate, not a commitment.
-- GitHub integration requires separate opt-in and least-privilege credentials; read-only initially.
+
+## Optional GitHub access
+
+Only the [GitHub command](CLI_SPEC.md#public-github-repositories) requests GitHub data. You supply the repository each time. Catnip never infers it from Git remotes or the local project. It validates the identifier locally and requires confirmation or `--yes` for that invocation before contacting GitHub.
+
+GitHub sees your IP address and the supplied identifier even if it names a private, missing or mistyped repository. Catnip makes anonymous HTTPS GET requests to `api.github.com` for public issues and pull requests. It does not discover or send tokens, cookies, OAuth credentials or Git account information. Requests contain no local paths, source, notes, settings, registry, history or scan results.
+
+Catnip treats responses as untrusted. It validates records, strips terminal and bidirectional controls from titles, constructs item links locally and discards unused fields. It never follows redirects or pagination targets supplied by a response. It does not write to GitHub, save consent, cache results or refresh in the background. Your shell or another program can retain redirected output.
+
+## Reporting issues
 
 Report security issues privately through repository owner contact once established.
