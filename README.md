@@ -23,6 +23,8 @@ npm install --global @minli13/catnip
 catnip --help
 ```
 
+Catnip v1.5.1 passed CI on Windows, macOS and Ubuntu with Node.js 22.12.0 and 24.x. See the [release history](https://github.com/minli13/catnip/releases) for fixes and upgrade notes.
+
 ## Find your way back
 
 Start with a folder that contains several projects. Replace the paths below with your own.
@@ -102,6 +104,8 @@ catnip rescue . --exclude "docs/archive/**"
 
 Exclusions win when patterns overlap. Temporary paths replace saved paths for one scan. Use `--all-tasks` without path flags to bypass saved paths. Hidden tasks stay hidden and other filters still apply. Neither option changes library statistics.
 
+**Scan settings.** Catnip stores `scanDepth`, `maxFileSize` and `ignorePatterns` for compatibility. Changing these values has no effect on task scans. Use the path filters above for one run or [save default paths](#save-default-task-paths) for an adopted project. See [scan limits](docs/reference/CLI_SPEC.md#reserved-scan-settings) for details.
+
 ## Your projects, in one place
 
 Add a project to your library, then open the dashboard.
@@ -180,6 +184,8 @@ Press **Enter** to apply or **Esc** to cancel. The overview, Tasks and Rescue sh
 
 ### Manage your library
 
+Upgrade to [v1.5.1](https://github.com/minli13/catnip/releases/tag/v1.5.1) or later before using `catnip den edit`. Earlier versions could clear tags during unrelated edits. The fix preserves omitted fields. To restore missing tags, supply the full list in one edit, for example `catnip den edit demo --tag web --tag api`.
+
 Press **m** in project details to archive a project or restore it to a status you choose. Archiving keeps your notes and settings. In the library, press **a** to cycle through all projects, hide archived projects, or show only archived projects. Each session starts with all projects visible.
 
 **Remove from library** permanently removes the project's Catnip notes and saved metadata. Your project files stay on disk. The confirmation defaults to **Keep project**. Press **Esc** to go back without removing anything.
@@ -235,5 +241,9 @@ For scripts, `catnip github owner/repository --json --yes` authorizes one run wi
 - Scans work offline. Catnip reads project files without editing them or running project scripts.
 - Your library, settings, and notes live in Catnip’s local user data, outside the projects you scan.
 - `pounce` opens your configured editor only when you ask.
+
+## Project status
+
+The published v1.5.1 release passed product acceptance. Maintenance focuses on compatibility, privacy and reliability. Optional AI assistance is future work with no scheduled release.
 
 [CLI reference](docs/reference/CLI_SPEC.md) · [Security](docs/reference/SECURITY.md) · [Contributing](https://github.com/minli13/catnip/blob/main/CONTRIBUTING.md) · [MIT license](LICENSE)

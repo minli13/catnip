@@ -27,7 +27,7 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 | `catnip scratch <id> --remove <note-id>` | Permanently remove one note and its next action. The prompt defaults to Keep note. Non-interactive removal requires `--yes`, which bypasses the prompt. |
 | `catnip pounce <id>` | Open the project in your configured editor. |
 | `catnip stats` | View library statistics. Use `--refresh` to update scans or `--json` for structured output. |
-| `catnip config` | Show settings with optional `--json`. Use `get <key>`, `set <key> <value>` or `reset <key>` to manage individual settings. |
+| `catnip config` | Show settings with optional `--json`. Use `get <key>`, `set <key> <value>` or `reset <key>` to manage individual settings. See [reserved scan settings](#reserved-scan-settings). |
 | `catnip ui` | Open the interactive dashboard. |
 | `catnip github <owner/repository>` | [Read public issues and pull requests](#public-github-repositories). Use `--yes` for one invocation without prompting and `--json --yes` for scripts. |
 
@@ -172,6 +172,20 @@ Use an adopted project ID or unique name. For example, run `catnip filters add c
 Hunt and Rescue use the adopted project's defaults when scanning its root. Temporary paths replace the entire saved set for one command. Use `--all-tasks` without path flags to bypass saved paths while keeping scanning safeguards and any marker filters. Unadopted directories have no saved defaults. Filtered Rescue JSON sets `data.tasks.pathFilters.saved` to true when applying saved rules and sets `data.tasks.allTasks` to true for an explicit bypass.
 
 Changing rules invalidates the project's cached task count. Cached statistics omit invalidated counts and report incomplete totals. Run `catnip stats --refresh` to recount using saved defaults. Temporary filters never change these counts.
+
+## Reserved scan settings
+
+Catnip validates and preserves these settings for compatibility. Task discovery does not apply them, even when the dashboard displays a saved scan depth.
+
+| Key | Stored default | CLI support |
+| --- | --- | --- |
+| `scanDepth` | `1` | Get, reset or set a nonnegative integer. |
+| `maxFileSize` | `1048576` bytes | Get, reset or set a positive integer. |
+| `ignorePatterns` | `[]` | Get or reset a list of strings. `config set` does not accept this key. |
+
+Task scans start at depth 0 and descend through depth 32. They collect up to 10,000 eligible files, each at most 1 MiB. Built-in exclusions and the scan root’s `.gitignore` apply. Do not rely on `ignorePatterns` to exclude sensitive files.
+
+Use [temporary task filters](#temporary-task-filters) or [saved task filters](#saved-task-filters) to narrow results. These filters cannot override traversal safeguards.
 
 ## Incomplete scans
 

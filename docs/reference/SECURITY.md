@@ -9,7 +9,7 @@ Read-only project inspection is the default invariant. Registry/config/notes may
 - Spawn Git/editor with argument arrays and shell disabled; editor launch requires explicit action. Never evaluate project commands.
 - No telemetry or network calls in core functionality. Do not log sensitive paths or note content unnecessarily.
 - Treat local `history.json` and its backups as private. Fingerprints can link observations across visits. History belongs only in Catnip storage and stays out of registry exports. History writes use exclusive temporary files with owner-only permissions where supported.
-- AI phase: disabled by default; show selected files/provider and request consent before external transmission; redact/exclude secrets; do not execute model suggestions; keep keys in environment or secure credential store. Local model support is a candidate, not a commitment.
+- Optional AI assistance (F16) is future work. Catnip includes no AI provider. Any future implementation requires a privacy review, explicit opt-in, a preview of the provider and exact inputs, secret redaction and consent for each transmission. Label generated advice, never execute suggestions automatically and keep credentials in the environment or a secure credential store.
 
 ## Optional GitHub access
 

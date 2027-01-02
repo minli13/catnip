@@ -14,7 +14,7 @@ Students, hobbyists and developers with multiple repositories. Discover with `st
 - CLI release: polished output, interactive menu, persistent library, notes, settings and statistics.
 - Interactive dashboard: optional TUI for users who prefer a terminal interface (Phase 5 complete).
 - Task visibility, completion, reopening and project history shipped through v1.4.0. Version 1.5.0 added read-only access to one public GitHub repository with explicit consent for each invocation.
-- The project reaches completion after the v1.5.1 metadata fix ships, final product acceptance and maintenance review. Optional AI assistance (F16) remains future work outside this milestone.
+- Version 1.5.1 fixed library metadata edits and passed acceptance with fresh and upgraded profiles. Maintenance and closure are still in progress. Optional AI assistance (F16) remains future work without a target version.
 - Non-goals include automatic code edits, commits, dependency installation, mandatory cloud accounts and background monitoring.
 
 ## Success criteria
