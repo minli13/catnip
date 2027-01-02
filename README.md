@@ -222,6 +222,8 @@ catnip pounce coffee-shop
 
 ## Check a public GitHub repository
 
+Available starting with Catnip v1.5.0. GitHub access is optional and requires your permission each time.
+
 Run `catnip github owner/repository` from any directory to see up to ten recently updated open issues and ten open pull requests. Check the repository name and destination before you type `yes`. Press Enter to decline.
 
 **What GitHub sees.** After you authorize a run, Catnip makes up to four anonymous requests. GitHub sees your IP address and the name you entered, even if you mistyped it or the repository is private. Catnip sends no credentials or local project data and keeps no result cache. Redirecting the output can save a copy.

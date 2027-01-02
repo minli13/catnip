@@ -41,6 +41,8 @@ Global options include `--help`, `--version`, `--no-color` and `--plain`. To ver
 
 ## Public GitHub repositories
 
+Available starting with Catnip v1.5.0. GitHub access is optional and requires explicit authorization for each invocation.
+
 Run `catnip github owner/repository` with a single public repository name. URLs and project paths are unsupported. No adoption, account or Git remote is required. In an interactive terminal, review the preview and type `y` or `yes` to confirm. Enter declines. The `--yes` flag skips the prompt for one run and is required for redirected input, redirected output or `--json`.
 
 After authorization, Catnip sends up to four anonymous HTTPS GET requests to `api.github.com`. GitHub sees your IP address and the supplied name even if the repository is private, missing or mistyped. Catnip sends no credentials or local project data and follows no redirects. Results stay separate from local tasks and are never cached. See [optional GitHub access](SECURITY.md#optional-github-access) for privacy and output handling.

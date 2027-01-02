@@ -13,8 +13,8 @@ Students, hobbyists and developers with multiple repositories. Discover with `st
 - Foundation: reliable read-only scanning, task discovery and recovery reports.
 - CLI release: polished output, interactive menu, persistent library, notes, settings and statistics.
 - Interactive dashboard: optional TUI for users who prefer a terminal interface (Phase 5 complete).
-- The planned completion milestone includes task visibility, explicit completion and reopening, local project history and opt-in read-only GitHub integration. GitHub access requires a separate scope and privacy review.
-- AI assistance is optional after that milestone.
+- Task visibility, completion, reopening and project history shipped through v1.4.0. The v1.5.0 candidate adds read-only access to one public GitHub repository with explicit consent for each invocation.
+- The project reaches completion after the v1.5.0 release, final product acceptance and maintenance review. Optional AI assistance (F16) remains future work outside this milestone.
 - Non-goals include automatic code edits, commits, dependency installation, mandatory cloud accounts and background monitoring.
 
 ## Success criteria
