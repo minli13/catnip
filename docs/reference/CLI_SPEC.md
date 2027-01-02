@@ -20,7 +20,7 @@ Run `catnip --help` for the command list or `catnip <command> --help` for option
 | `catnip history <project>` | List local visits by adopted ID or unique name. Use `--clear` to remove visits for that project and `--yes` to confirm without prompting. |
 | `catnip adopt <path>` | Register a project with an optional `--name <name>`. |
 | `catnip den` | List projects. Filter with `--status`, `--tag`, `--favorite` or `--priority`. Use `--json` for structured output. |
-| `catnip den edit <id>` | Update metadata with `--name`, `--lifecycle`, `--priority`, repeated `--tag`, `--favorite` or `--unfavorite`. |
+| `catnip den edit <id>` | Update metadata with `--name`, `--lifecycle`, `--priority`, repeated `--tag`, `--favorite` or `--unfavorite`. Omitted fields are preserved. Supplying tags replaces the entire tag list. Empty edits and conflicting favorite flags exit with code 2 without saving. |
 | `catnip den forget <id>` | Remove the library entry, notes and saved metadata only. The prompt shows name, path and note count and defaults to keeping the project. Cancellation or a changed entry prevents removal. Non-interactive use requires `--yes`. If local history cleanup fails after removal, stderr warns that cleanup is pending. |
 | `catnip scratch <id>` | Save nonblank `--note <text>` with optional `--next <text>`, or read notes with `--list`. Add `--show-ids` to list full note IDs. |
 | `catnip scratch <id> --edit <note-id>` | Change `--note <text>`, `--next <text>` or both. Use `--clear-next` instead of `--next` to clear the action. Omitted fields, creation time and order are preserved. |

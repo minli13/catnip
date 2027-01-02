@@ -11,6 +11,7 @@ import { rescueAction } from '../commands/rescue.js';
 import { scratchAction } from '../commands/scratch.js';
 import { statsAction } from '../commands/stats.js';
 import { createUiServices } from '../commands/ui.js';
+import { createProgram } from '../lib/cli.js';
 import { changeLifecycle, listProjects, readRegistry, removeConfirmedProject } from '../lib/registry.js';
 import { withJsonFileLock } from '../lib/storage.js';
 import { createTuiController } from '../lib/ui/controller.js';
@@ -186,6 +187,62 @@ test('F17.1 temporary Rescue filters leave cached and refreshed statistics intac
     assert.equal(await readFile(options.registryPath, 'utf8'), before);
     assert.equal((await statsAction(options)).tasks, 1);
     assert.equal((await statsAction({ ...options, refresh: true })).tasks, 1);
+});
+
+test('den edit parses metadata independently of den filters and preserves omitted fields', async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'catnip-den-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const registryPath = path.join(root, 'registry.json');
+    const entry = {
+        id: 'one', name: 'demo', path: root, lifecycle: 'paused', priority: 'normal',
+        tags: ['original'], favorite: false, notes: [{ id: 'old', text: 'Keep me' }], summary: null,
+    };
+    const other = { ...entry, id: 'two', name: 'other', path: path.join(root, 'other') };
+    await writeFile(registryPath, JSON.stringify({ schemaVersion: 1, projects: [entry, other] }));
+    const output = t.mock.method(console, 'log', () => {});
+    const errors = t.mock.method(console, 'error', () => {});
+    const previous = process.exitCode;
+    const env = { ...process.env };
+    t.after(() => {
+        process.exitCode = previous;
+        for (const key of ['CATNIP_COLOR', 'CATNIP_ANIMATION', 'NO_COLOR', 'FORCE_COLOR']) {
+            if (env[key] === undefined) delete process.env[key];
+            else process.env[key] = env[key];
+        }
+    });
+
+    async function run(args, expected = 0) {
+        const program = createProgram({ settingsReader: () => ({ color: 'auto', animation: 'auto' }) });
+        const den = program.commands.find(command => command.name() === 'den');
+        den.setOptionValue('registryPath', registryPath);
+        den.commands.find(command => command.name() === 'edit').setOptionValue('registryPath', registryPath);
+        process.exitCode = 0;
+        await program.parseAsync(['node', 'catnip', 'den', ...args]);
+        assert.equal(process.exitCode, expected, args.join(' '));
+    }
+
+    for (const [args, changes] of [
+        [['--favorite'], { favorite: true }],
+        [['--priority', 'high'], { priority: 'high' }],
+        [['--name', 'renamed', '--lifecycle', 'in-progress'], { name: 'renamed', lifecycle: 'in-progress' }],
+        [['--tag', 'web', '--tag', 'api'], { tags: ['web', 'api'] }],
+        [['--unfavorite'], { favorite: false }],
+        [['--tag', 'cli', '--favorite', '--priority', 'low'], { tags: ['cli'], favorite: true, priority: 'low' }],
+    ]) {
+        await run(['edit', entry.id, ...args]);
+        Object.assign(entry, changes);
+        assert.deepEqual(readRegistry(registryPath).projects, [entry, other]);
+    }
+    const before = await readFile(registryPath);
+    for (const filter of [['--tag', 'cli'], ['--favorite'], ['--priority', 'low'], ['--status', 'in-progress']]) {
+        await run([...filter, '--json']);
+        assert.deepEqual(JSON.parse(output.mock.calls.at(-1).arguments[0]).data.projects, [entry]);
+    }
+    await run(['edit', entry.id], 2);
+    assert.match(errors.mock.calls.at(-1).arguments[0], /Provide metadata flags/);
+    await run(['edit', entry.id, '--favorite', '--unfavorite'], 2);
+    await run(['edit', entry.id, '--priority', 'invalid', '--tag', 'bad'], 2);
+    assert.deepEqual(await readFile(registryPath), before);
 });
 
 test('project-manager commands adopt, edit, note, list, stats, pounce, and forget safely', async () => {

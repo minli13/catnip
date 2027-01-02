@@ -25,6 +25,7 @@ export function denAction(options = {}) {
 
 export function denEditAction(identifier, options = {}) {
     try {
+        if (options.favorite && options.unfavorite) throw new Error('Use either --favorite or --unfavorite.');
         const changes = {};
         if (options.name) changes.name = options.name;
         if (options.lifecycle) changes.lifecycle = options.lifecycle;
